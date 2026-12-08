@@ -1,0 +1,133 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="UML Use Cases" id="uc_viajes_v2">
+    <mxGraphModel dx="2571" dy="1427" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="sys_boundary" parent="1" style="rounded=0;whiteSpace=wrap;html=1;verticalAlign=top;fontStyle=1;fontSize=16;fillColor=#F8FAFC;strokeColor=#334155;strokeWidth=2;" value="Tourism Management System - Viajes Aventura" vertex="1">
+          <mxGeometry height="930" width="1400" x="60" y="10" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_03" parent="1" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;fontStyle=1;fillColor=#CCFBF1;strokeColor=#0F766E;strokeWidth=2;" value="UC-03: Register tourist destination (FR-03)" vertex="1">
+          <mxGeometry height="60" width="290" x="350" y="40" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_04" parent="1" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;fontStyle=1;fillColor=#CCFBF1;strokeColor=#0F766E;strokeWidth=2;" value="UC-04: Modify tourist destination (FR-04)" vertex="1">
+          <mxGeometry height="60" width="290" x="350" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_05" parent="1" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;fontStyle=1;fillColor=#CCFBF1;strokeColor=#0F766E;strokeWidth=2;" value="UC-05: Delete tourist destination (FR-05)" vertex="1">
+          <mxGeometry height="60" width="290" x="350" y="200" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_07" parent="1" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;fontStyle=1;fillColor=#FFEDD5;strokeColor=#C2410C;strokeWidth=2;" value="UC-07: Create tour package (FR-07)" vertex="1">
+          <mxGeometry height="60" width="290" x="350" y="290" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_06" parent="1" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;fontStyle=1;fillColor=#CCFBF1;strokeColor=#0F766E;strokeWidth=2;" value="UC-06: List available destinations (FR-06)" vertex="1">
+          <mxGeometry height="60" width="290" x="350" y="400" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_02" parent="1" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;fontStyle=1;fillColor=#F3E8FF;strokeColor=#7E22CE;strokeWidth=2;" value="UC-02: Log in (FR-02)" vertex="1">
+          <mxGeometry height="60" width="290" x="350" y="480" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_09" parent="1" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;fontStyle=1;fillColor=#FFEDD5;strokeColor=#C2410C;strokeWidth=2;" value="UC-09: Check package availability (FR-09)" vertex="1">
+          <mxGeometry height="60" width="290" x="350" y="560" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_10" parent="1" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;fontStyle=1;fillColor=#DCFCE7;strokeColor=#15803D;strokeWidth=2;" value="UC-10: Book tour package (FR-10)" vertex="1">
+          <mxGeometry height="60" width="290" x="350" y="660" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_01" parent="1" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;fontStyle=1;fillColor=#F3E8FF;strokeColor=#7E22CE;strokeWidth=2;" value="UC-01: Sign up in the system (FR-01)" vertex="1">
+          <mxGeometry height="60" width="290" x="350" y="740" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_11" parent="1" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;fontStyle=1;fillColor=#DCFCE7;strokeColor=#15803D;strokeWidth=2;" value="UC-11: View booking history (FR-11)" vertex="1">
+          <mxGeometry height="60" width="290" x="350" y="820" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_val" parent="1" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;fontStyle=1;fillColor=#FEE2E2;strokeColor=#DC2626;strokeWidth=2;" value="UC-12: Validate data and credentials (NFR-01, NFR-02)" vertex="1">
+          <mxGeometry height="70" width="300" x="1130" y="305" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_08" parent="1" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;fontStyle=1;fillColor=#FEF3C7;strokeColor=#B45309;strokeWidth=2;" value="UC-08: Calculate total cost (FR-08)" vertex="1">
+          <mxGeometry height="60" width="300" x="1120" y="570" as="geometry" />
+        </mxCell>
+        <mxCell id="actor_admin" parent="1" style="shape=umlActor;verticalLabelPosition=middle;labelPosition=left;align=right;verticalAlign=middle;html=1;outlineConnect=0;fontStyle=1;fontSize=13;strokeWidth=2;strokeColor=#1E293B;fillColor=#FFFFFF;spacingRight=6;" value="Admin" vertex="1">
+          <mxGeometry height="105" width="55" x="162" y="140" as="geometry" />
+        </mxCell>
+        <mxCell id="actor_user" parent="1" style="shape=umlActor;verticalLabelPosition=middle;labelPosition=left;align=right;verticalAlign=middle;html=1;outlineConnect=0;fontStyle=1;fontSize=13;strokeWidth=2;strokeColor=#1E293B;fillColor=#FFFFFF;spacingRight=6;" value="&lt;i&gt;User&lt;/i&gt;&lt;br&gt;{abstract}" vertex="1">
+          <mxGeometry height="105" width="55" x="162" y="458" as="geometry" />
+        </mxCell>
+        <mxCell id="actor_client" parent="1" style="shape=umlActor;verticalLabelPosition=middle;labelPosition=left;align=right;verticalAlign=middle;html=1;outlineConnect=0;fontStyle=1;fontSize=13;strokeWidth=2;strokeColor=#1E293B;fillColor=#FFFFFF;spacingRight=6;" value="Client" vertex="1">
+          <mxGeometry height="105" width="55" x="162" y="718" as="geometry" />
+        </mxCell>
+        <mxCell id="note_pre" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=14;align=left;verticalAlign=top;spacingLeft=8;fontSize=12;fillColor=#FFF9C4;strokeColor=#A16207;" value="Precondition: UC-03, UC-04, UC-05, UC-07, UC-10 and UC-11 need an active session (UC-02 Log in)." vertex="1">
+          <mxGeometry height="90" width="360" x="700" y="790" as="geometry" />
+        </mxCell>
+        <mxCell id="legend" parent="1" style="text;html=1;whiteSpace=wrap;fontSize=11;fontStyle=2;align=left;verticalAlign=top;" value="Color legend for &lt;&lt;include&gt;&gt;: red = Validate (UC-12), amber = Calculate cost (UC-08), orange = Check availability (UC-09)" vertex="1">
+          <mxGeometry height="36" width="700" x="700" y="890" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" edge="1" parent="1" source="actor_user" style="endArrow=none;html=1;strokeColor=#1E293B;strokeWidth=1.6;" target="uc_02" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" edge="1" parent="1" source="actor_user" style="endArrow=none;html=1;strokeColor=#1E293B;strokeWidth=1.6;" target="uc_06" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" edge="1" parent="1" source="actor_user" style="endArrow=none;html=1;strokeColor=#1E293B;strokeWidth=1.6;" target="uc_09" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" edge="1" parent="1" source="actor_admin" style="endArrow=none;html=1;strokeColor=#1E293B;strokeWidth=1.6;" target="uc_03" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" edge="1" parent="1" source="actor_admin" style="endArrow=none;html=1;strokeColor=#1E293B;strokeWidth=1.6;" target="uc_04" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" edge="1" parent="1" source="actor_admin" style="endArrow=none;html=1;strokeColor=#1E293B;strokeWidth=1.6;" target="uc_05" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" edge="1" parent="1" source="actor_admin" style="endArrow=none;html=1;strokeColor=#1E293B;strokeWidth=1.6;" target="uc_07" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" edge="1" parent="1" source="actor_client" style="endArrow=none;html=1;strokeColor=#1E293B;strokeWidth=1.6;" target="uc_01" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" edge="1" parent="1" source="actor_client" style="endArrow=none;html=1;strokeColor=#1E293B;strokeWidth=1.6;" target="uc_10" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" edge="1" parent="1" source="actor_client" style="endArrow=none;html=1;strokeColor=#1E293B;strokeWidth=1.6;" target="uc_11" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" edge="1" parent="1" source="actor_admin" style="endArrow=block;endFill=0;endSize=14;html=1;strokeColor=#1E293B;strokeWidth=2;" target="actor_user" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e12" edge="1" parent="1" source="actor_client" style="endArrow=block;endFill=0;endSize=14;html=1;strokeColor=#1E293B;strokeWidth=2;" target="actor_user" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e13" edge="1" parent="1" source="uc_03" style="endArrow=open;endSize=10;dashed=1;dashPattern=6 4;html=1;strokeColor=#DC2626;strokeWidth=1.8;fontSize=10;fontColor=#DC2626;fontStyle=1;labelBackgroundColor=#FFFFFF;" target="uc_val" value="«include»">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e14" edge="1" parent="1" source="uc_04" style="endArrow=open;endSize=10;dashed=1;dashPattern=6 4;html=1;strokeColor=#DC2626;strokeWidth=1.8;fontSize=10;fontColor=#DC2626;fontStyle=1;labelBackgroundColor=#FFFFFF;" target="uc_val" value="«include»">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e15" edge="1" parent="1" source="uc_07" style="endArrow=open;endSize=10;dashed=1;dashPattern=6 4;html=1;strokeColor=#DC2626;strokeWidth=1.8;fontSize=10;fontColor=#DC2626;fontStyle=1;labelBackgroundColor=#FFFFFF;" target="uc_val" value="«include»">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e16" edge="1" parent="1" source="uc_02" style="endArrow=open;endSize=10;dashed=1;dashPattern=6 4;html=1;strokeColor=#DC2626;strokeWidth=1.8;fontSize=10;fontColor=#DC2626;fontStyle=1;labelBackgroundColor=#FFFFFF;" target="uc_val" value="«include»">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e17" edge="1" parent="1" source="uc_01" style="endArrow=open;endSize=10;dashed=1;dashPattern=6 4;html=1;strokeColor=#DC2626;strokeWidth=1.8;fontSize=10;fontColor=#DC2626;fontStyle=1;labelBackgroundColor=#FFFFFF;" target="uc_val" value="«include»">
+          <mxGeometry relative="1" x="0.0562" as="geometry">
+            <Array as="points">
+              <mxPoint x="770" y="650" />
+              <mxPoint x="920" y="560" />
+              <mxPoint x="1120" y="460" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e18" edge="1" parent="1" source="uc_10" style="endArrow=open;endSize=10;dashed=1;dashPattern=6 4;html=1;strokeColor=#DC2626;strokeWidth=1.8;fontSize=10;fontColor=#DC2626;fontStyle=1;labelBackgroundColor=#FFFFFF;" target="uc_val" value="«include»">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e19" edge="1" parent="1" source="uc_07" style="endArrow=open;endSize=10;dashed=1;dashPattern=6 4;html=1;strokeColor=#B45309;strokeWidth=1.8;fontSize=10;fontColor=#B45309;fontStyle=1;labelBackgroundColor=#FFFFFF;" target="uc_08" value="«include»">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e20" edge="1" parent="1" source="uc_10" style="endArrow=open;endSize=10;dashed=1;dashPattern=6 4;html=1;strokeColor=#B45309;strokeWidth=1.8;fontSize=10;fontColor=#B45309;fontStyle=1;labelBackgroundColor=#FFFFFF;" target="uc_08" value="«include»">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e21" edge="1" parent="1" source="uc_10" style="endArrow=open;endSize=10;dashed=1;dashPattern=6 4;html=1;strokeColor=#C2410C;strokeWidth=1.8;fontSize=10;fontColor=#C2410C;fontStyle=1;labelBackgroundColor=#FFFFFF;" target="uc_09" value="«include»">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

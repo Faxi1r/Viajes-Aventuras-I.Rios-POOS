@@ -1,57 +1,108 @@
 # Viajes Aventura
 
-Sistema de gestión de destinos, paquetes turísticos y reservas (TI3021 · Unidad 4 · Sprint 1).
+Sistema de consola desarrollado en Python para la agencia turística **Viajes Aventura**. Permite administrar destinos y paquetes turísticos; los clientes pueden registrarse, iniciar sesión, reservar paquetes y consultar su historial. La información se almacena en SQLite o MySQL y las contraseñas se protegen con bcrypt.
 
-## Estructura por capas
+## 1. Requisitos
 
-```
-src/viajes_aventura/
-├── presentation/   # Interfaz de usuario (menús / GUI)
-├── business/       # Reglas de negocio: modelos, autenticación, validaciones
-└── persistence/    # Conexión a la BD y esquema SQL
-docs/               # Requerimientos, modelo físico v1, UML y diagramas
-tests/              # Pruebas repetibles
-```
+- Python 3.10 o superior.
+- Dependencias de `requirements.txt`.
+- MySQL solamente si se configura `DB_ENGINE=mysql`. SQLite funciona sin instalar un servidor adicional.
 
-Las clases salen del diagrama UML (`docs/uml_classes_v1.drawio`):
-`User`, `Destination`, `TourPackage`, `PackageDestination`, `Reservation`,
-`AuthService` y `DataValidator`.
-
-## Preparar el entorno
-
-Requiere Python 3.10 o superior. No necesita dependencias externas (SQLite viene incluido).
+## 2. Instalación y primer inicio
 
 ```bash
-git clone <url-del-repositorio>
-cd viajes-aventura
-cp .env.example .env        # en Windows: copy .env.example .env
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env               # Windows: copy .env.example .env
+python scripts/create_admin.py
+python main.py
 ```
 
-## Ejecutar la prueba de conexión a SQLite
+El administrador se crea mediante el script porque el registro público solo permite crear clientes. La primera ejecución crea el esquema SQLite automáticamente, salvo que se configure lo contrario en `.env`.
+
+## 3. Estructura del proyecto
+
+```text
+travel_adventure/
+├── main.py                         # Punto de entrada
+├── .env.example                    # Plantilla de configuración
+├── requirements.txt
+├── sql/                            # Esquemas SQLite y MySQL
+├── scripts/                        # Crear administrador y desbloquear cuentas
+├── data/                           # Base de datos local (no se sube a Git)
+├── logs/                           # Registros locales (no se suben a Git)
+├── src/travel_adventure/
+│   ├── app.py                      # Conecta los componentes
+│   ├── config.py                   # Configuración y límites
+│   ├── models.py                   # Entidades, enums y reglas pequeñas
+│   ├── validators.py               # Validación de entradas y entidades
+│   ├── security.py                 # Hash y verificación de contraseñas
+│   ├── repositories.py             # Consultas SQL por entidad
+│   ├── exceptions.py               # Excepciones de la aplicación
+│   ├── messages.py                 # Mensajes mostrados al usuario
+│   ├── logging_setup.py            # Configuración de registros
+│   ├── data/
+│   │   └── database.py             # Conexión y transacciones SQLite/MySQL
+│   ├── services/
+│   │   ├── auth.py                 # Registro, login, sesión y roles
+│   │   ├── catalog.py              # Destinos y paquetes
+│   │   └── bookings.py             # Reservas e historial
+│   └── presentation/
+│       ├── console.py              # Funciones de terminal
+│       └── menus.py                # Menús y navegación
+├── tests/                          # Pruebas automáticas
+└── docs/                            # Diagramas y documentación
+```
+
+## 4. Responsabilidad de cada capa
+
+- **Presentation:** muestra menús, solicita datos y presenta resultados. No contiene consultas SQL.
+- **Services:** ejecuta los casos de uso, aplica reglas de negocio y verifica permisos.
+- **Repositories:** concentra las consultas SQL y transforma los resultados en entidades.
+- **Data:** administra las conexiones, transacciones y creación/verificación del esquema.
+- **Models:** representa usuarios, destinos, paquetes y reservas.
+- **Security y validators:** protegen contraseñas y validan datos de entrada.
+
+Flujo habitual: `presentation → services → repositories → data/database`.
+
+## 5. Comandos útiles
+
+Crear el primer administrador:
 
 ```bash
-python -m unittest tests.test_connection -v
+python scripts/create_admin.py
 ```
 
-Resultado esperado: 3 pruebas en estado `OK`.
-
-Para crear la base de datos local:
+Ejecutar el programa:
 
 ```bash
-PYTHONPATH=src python -m viajes_aventura.presentation.main
+python main.py
 ```
 
-## Flujo de trabajo (Git)
+Desbloquear una cuenta tras los intentos fallidos:
 
-- Ramas: `feature/`, `fix/` o `docs/` + clave Jira + descripción, p. ej. `docs/va-12-requirements`.
-- Todo cambio a `main` pasa por un pull request aprobado por el compañero. **Prohibido el push directo.**
-- Enlazar el PR en la tarjeta de Jira.
+```bash
+python scripts/unlock_user.py
+```
 
-## Convenciones
+Ejecutar las pruebas:
 
-- Código Python y SQL en inglés; mensajes al usuario en español.
-- El archivo `.env` real queda local; solo se versiona `.env.example`.
+```bash
+python -m unittest discover -s tests -v
+```
 
-## Pendiente (Hito 2)
+## 6. Configuración y seguridad
 
-MySQL, lógica de reservas, autenticación con hash de contraseñas, BPMN y UML de casos de uso.
+Copia `.env.example` a `.env` y ajusta los valores. No subas `.env`, contraseñas, bases de datos locales ni archivos de log a GitHub. Para MySQL, configura `DB_ENGINE=mysql` y los valores `MYSQL_*`; instala el controlador indicado en `requirements.txt`.
+
+## 7. Documentación
+
+- `docs/01_diagrams_in_english.md`: explicación de los diagramas.
+- `docs/02_architecture_and_modules.md`: arquitectura y responsabilidades de los módulos.
+- `docs/03_database.md`: tablas y relaciones.
+- `docs/04_code_review.md`: revisión técnica de validaciones, seguridad y persistencia.
+- `docs/05_run_and_test.md`: instrucciones ampliadas de ejecución y pruebas.
+- `docs/diagrams_en/`: diagramas editables `.drawio`.
+
+> Esta versión reorganiza los módulos para facilitar su lectura. No representa todavía la incorporación de nuevas funcionalidades; los cambios funcionales se abordarán en avances posteriores.

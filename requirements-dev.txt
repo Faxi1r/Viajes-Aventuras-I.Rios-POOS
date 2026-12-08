@@ -1,0 +1,5 @@
+-r requirements.txt
+mypy>=1.8          # static types:        mypy src scripts --check-untyped-defs
+ruff>=0.5          # lint:                ruff check src scripts
+bandit>=1.7        # security linter:     bandit -r src scripts
+pip-audit>=2.7     # known CVEs in deps:  pip-audit -r requirements.txt

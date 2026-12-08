@@ -1,0 +1,507 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="BPMN - Viajes Aventura" id="bpmn-viajes-aventura-v3">
+    <mxGraphModel dx="2397" dy="1331" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2300" pageHeight="1700" background="#ffffff" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=18;fontStyle=1;fontColor=#000000;" value="BPMN 2.0 Diagram - Business Processes of the Viajes Aventura Agency" vertex="1">
+          <mxGeometry height="30" width="950" x="40" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_lbl" parent="1" style="rounded=0;html=1;whiteSpace=wrap;align=left;spacingLeft=8;fontStyle=1;fontSize=12;strokeColor=#000000;fillColor=#f8fafc;fontColor=#000000;" value="PROCESS 1: TOURIST DESTINATION MANAGEMENT (FR-03 · FR-04 · FR-05 · FR-06)" vertex="1">
+          <mxGeometry height="26" width="560" x="40" y="65" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_admin" parent="1" style="swimlane;horizontal=0;whiteSpace=wrap;html=1;startSize=30;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;fontStyle=1;" value="Admin" vertex="1">
+          <mxGeometry height="160" width="1500" x="40" y="91" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_s" parent="p1_admin" style="shape=mxgraph.bpmn.event;html=1;verticalLabelPosition=bottom;verticalAlign=top;align=center;outline=standard;symbol=general;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Start" vertex="1">
+          <mxGeometry height="36" width="36" x="60" y="62" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_t1" parent="p1_admin" style="shape=mxgraph.bpmn.task;html=1;whiteSpace=wrap;rectStyle=rounded;size=10;taskType=user;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Enter credentials&#10;Admin (FR-02)" vertex="1">
+          <mxGeometry height="60" width="160" x="150" y="50" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_t2" parent="p1_admin" style="shape=mxgraph.bpmn.task;html=1;whiteSpace=wrap;rectStyle=rounded;size=10;taskType=user;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Manage destinations&#10;(Create, List, Edit, Delete)&#10;[FR-03..FR-06]" vertex="1">
+          <mxGeometry height="60" width="210" x="530" y="50" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_e" parent="p1_admin" style="shape=mxgraph.bpmn.event;html=1;verticalLabelPosition=bottom;verticalAlign=top;align=center;outline=end;symbol=general;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;strokeWidth=3;" value="End of&#10;Destinations" vertex="1">
+          <mxGeometry height="36" width="36" x="1350" y="62" as="geometry" />
+        </mxCell>
+        <mxCell id="f1_1" edge="1" parent="p1_admin" source="p1_s" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;" target="p1_t1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_sys" parent="1" style="swimlane;horizontal=0;whiteSpace=wrap;html=1;startSize=30;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;fontStyle=1;" value="Viajes Aventura System" vertex="1">
+          <mxGeometry height="215" width="1500" x="40" y="281" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_db_u" parent="p1_sys" style="shape=datastore;whiteSpace=wrap;html=1;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;fontSize=11;" value="DB: users" vertex="1">
+          <mxGeometry height="60" width="75" x="55" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_st1" parent="p1_sys" style="shape=mxgraph.bpmn.task;html=1;whiteSpace=wrap;rectStyle=rounded;size=10;taskType=service;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Check bcrypt hash&#10;and ADMIN role (OWASP A01)" vertex="1">
+          <mxGeometry height="60" width="160" x="150" y="30" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_sg1" parent="p1_sys" style="shape=mxgraph.bpmn.gateway2;html=1;verticalLabelPosition=bottom;verticalAlign=top;align=center;gwType=exclusive;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Is admin&#10;valid?" vertex="1">
+          <mxGeometry height="50" width="50" x="380" y="19" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_err1" parent="p1_sys" style="shape=mxgraph.bpmn.event;html=1;verticalLabelPosition=bottom;verticalAlign=top;align=center;outline=end;symbol=terminate;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;strokeWidth=3;" value="Access&#10;Denied" vertex="1">
+          <mxGeometry height="36" width="36" x="387" y="173" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_st2" parent="p1_sys" style="shape=mxgraph.bpmn.task;html=1;whiteSpace=wrap;rectStyle=rounded;size=10;taskType=service;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Validate fields and&#10;operation (NFR-02)" vertex="1">
+          <mxGeometry height="60" width="160" x="555" y="30" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_sg2" parent="p1_sys" style="shape=mxgraph.bpmn.gateway2;html=1;verticalLabelPosition=top;verticalAlign=bottom;align=center;gwType=exclusive;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Is data&#10;valid?" vertex="1">
+          <mxGeometry height="50" width="50" x="790" y="35" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_st3" parent="p1_sys" style="shape=mxgraph.bpmn.task;html=1;whiteSpace=wrap;rectStyle=rounded;size=10;taskType=service;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Run CRUD / query&#10;on destinations (FR-03..FR-06)" vertex="1">
+          <mxGeometry height="60" width="185" x="920" y="30" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_db_d" parent="p1_sys" style="shape=datastore;whiteSpace=wrap;html=1;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;fontSize=11;" value="DB:&#10;destinations" vertex="1">
+          <mxGeometry height="60" width="80" x="972.5" y="149" as="geometry" />
+        </mxCell>
+        <mxCell id="f1_2" edge="1" parent="p1_sys" source="p1_st1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;" target="p1_sg1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="330" y="44" />
+              <mxPoint x="330" y="44" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="f1_3" edge="1" parent="p1_sys" source="p1_sg1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=11;" target="p1_err1" value="No">
+          <mxGeometry relative="1" x="0.3462" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="f1_4" edge="1" parent="p1_sys" source="p1_st2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;" target="p1_sg2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f1_5" edge="1" parent="p1_sys" source="p1_sg2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=11;" target="p1_st3" value="Yes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d1_1" edge="1" parent="p1_sys" source="p1_db_u" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;endArrow=open;endFill=0;strokeColor=#000000;fontSize=10;" target="p1_st1" value="reads">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="92" y="60" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="d1_2" edge="1" parent="p1_sys" source="p1_st3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;startArrow=open;startFill=0;endArrow=open;endFill=0;strokeColor=#000000;fontSize=10;" target="p1_db_d" value="reads / writes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m1_1" edge="1" parent="1" source="p1_t1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;startArrow=oval;startFill=0;endArrow=open;endFill=0;strokeColor=#000000;fontSize=11;" target="p1_st1" value="credentials">
+          <mxGeometry relative="1" x="0.0727" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m1_2" edge="1" parent="1" source="p1_sg1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;startArrow=oval;startFill=0;endArrow=open;endFill=0;strokeColor=#000000;fontSize=11;" target="p1_t2" value="Yes (access)">
+          <mxGeometry relative="1" x="-0.685" y="5" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="445" y="171" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m1_3" edge="1" parent="1" source="p1_t2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;startArrow=oval;startFill=0;endArrow=open;endFill=0;strokeColor=#000000;fontSize=11;" target="p1_st2" value="data / filter">
+          <mxGeometry relative="1" x="0.0727" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m1_4" edge="1" parent="1" source="p1_sg2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;startArrow=oval;startFill=0;endArrow=open;endFill=0;strokeColor=#000000;fontSize=11;" target="p1_t2" value="No (validation error)">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="855" y="115" />
+              <mxPoint x="675" y="115" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m1_5" edge="1" parent="1" source="p1_st3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;startArrow=oval;startFill=0;endArrow=open;endFill=0;strokeColor=#000000;fontSize=11;" target="p1_e" value="result / destination list">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1052" y="171" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p2_lbl" parent="1" style="rounded=0;html=1;whiteSpace=wrap;align=left;spacingLeft=8;fontStyle=1;fontSize=12;strokeColor=#000000;fillColor=#f8fafc;fontColor=#000000;" value="PROCESS 2: TOUR PACKAGE MANAGEMENT (FR-07 · FR-08 · FR-09)" vertex="1">
+          <mxGeometry height="26" width="520" x="40" y="535" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_admin" parent="1" style="swimlane;horizontal=0;whiteSpace=wrap;html=1;startSize=30;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;fontStyle=1;" value="Admin" vertex="1">
+          <mxGeometry height="155" width="1500" x="40" y="561" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_s" parent="p2_admin" style="shape=mxgraph.bpmn.event;html=1;verticalLabelPosition=bottom;verticalAlign=top;align=center;outline=standard;symbol=general;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Start" vertex="1">
+          <mxGeometry height="36" width="36" x="60" y="58" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_t1" parent="p2_admin" style="shape=mxgraph.bpmn.task;html=1;whiteSpace=wrap;rectStyle=rounded;size=10;taskType=user;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Enter credentials&#10;Admin (FR-02)" vertex="1">
+          <mxGeometry height="60" width="160" x="150" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_t2" parent="p2_admin" style="shape=mxgraph.bpmn.task;html=1;whiteSpace=wrap;rectStyle=rounded;size=10;taskType=user;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Create package: choose&#10;destinations, dates and slots&#10;[FR-07]" vertex="1">
+          <mxGeometry height="60" width="210" x="530" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_e" parent="p2_admin" style="shape=mxgraph.bpmn.event;html=1;verticalLabelPosition=bottom;verticalAlign=top;align=center;outline=end;symbol=general;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;strokeWidth=3;" value="Package&#10;Published" vertex="1">
+          <mxGeometry height="36" width="36" x="1390" y="58" as="geometry" />
+        </mxCell>
+        <mxCell id="f2_1" edge="1" parent="p2_admin" source="p2_s" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;" target="p2_t1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_sys" parent="1" style="swimlane;horizontal=0;whiteSpace=wrap;html=1;startSize=30;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;fontStyle=1;" value="Viajes Aventura System" vertex="1">
+          <mxGeometry height="215" width="1500" x="40" y="746" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_db_u" parent="p2_sys" style="shape=datastore;whiteSpace=wrap;html=1;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;fontSize=11;" value="DB: users" vertex="1">
+          <mxGeometry height="60" width="75" x="55" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_st1" parent="p2_sys" style="shape=mxgraph.bpmn.task;html=1;whiteSpace=wrap;rectStyle=rounded;size=10;taskType=service;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Check bcrypt hash&#10;and ADMIN role" vertex="1">
+          <mxGeometry height="60" width="160" x="150" y="30" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_sg1" parent="p2_sys" style="shape=mxgraph.bpmn.gateway2;html=1;verticalLabelPosition=bottom;verticalAlign=top;align=center;gwType=exclusive;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Is admin&#10;valid?" vertex="1">
+          <mxGeometry height="50" width="50" x="380" y="35" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_err1" parent="p2_sys" style="shape=mxgraph.bpmn.event;html=1;verticalLabelPosition=bottom;verticalAlign=top;align=center;outline=end;symbol=terminate;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;strokeWidth=3;" value="Access&#10;Denied" vertex="1">
+          <mxGeometry height="36" width="36" x="387" y="174" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_st2" parent="p2_sys" style="shape=mxgraph.bpmn.task;html=1;whiteSpace=wrap;rectStyle=rounded;size=10;taskType=service;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Validate dates (end &gt; start)&#10;and slots &gt; 0 (NFR-02)" vertex="1">
+          <mxGeometry height="60" width="170" x="550" y="30" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_sg2" parent="p2_sys" style="shape=mxgraph.bpmn.gateway2;html=1;verticalLabelPosition=top;verticalAlign=bottom;align=center;gwType=exclusive;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Is package&#10;valid?" vertex="1">
+          <mxGeometry height="50" width="50" x="790" y="35" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_st3" parent="p2_sys" style="shape=mxgraph.bpmn.task;html=1;whiteSpace=wrap;rectStyle=rounded;size=10;taskType=service;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Calculate total cost&#10;from destinations (FR-08)" vertex="1">
+          <mxGeometry height="60" width="165" x="910" y="30" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_db_d" parent="p2_sys" style="shape=datastore;whiteSpace=wrap;html=1;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;fontSize=11;" value="DB:&#10;destinations" vertex="1">
+          <mxGeometry height="60" width="80" x="952.5" y="144" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_st4" parent="p2_sys" style="shape=mxgraph.bpmn.task;html=1;whiteSpace=wrap;rectStyle=rounded;size=10;taskType=service;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Save package and details&#10;in DB (FR-07)" vertex="1">
+          <mxGeometry height="60" width="165" x="1140" y="30" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_db_p" parent="p2_sys" style="shape=datastore;whiteSpace=wrap;html=1;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;fontSize=11;" value="DB:&#10;tour_packages" vertex="1">
+          <mxGeometry height="60" width="80" x="1182.5" y="144" as="geometry" />
+        </mxCell>
+        <mxCell id="f2_2" edge="1" parent="p2_sys" source="p2_st1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;" target="p2_sg1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f2_3" edge="1" parent="p2_sys" source="p2_sg1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=11;" target="p2_err1" value="No">
+          <mxGeometry relative="1" x="0.3258" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="f2_4" edge="1" parent="p2_sys" source="p2_st2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;" target="p2_sg2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f2_5" edge="1" parent="p2_sys" source="p2_sg2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=11;" target="p2_st3" value="Yes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f2_6" edge="1" parent="p2_sys" source="p2_st3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;" target="p2_st4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d2_0" edge="1" parent="p2_sys" source="p2_db_u" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;endArrow=open;endFill=0;strokeColor=#000000;fontSize=10;" target="p2_st1" value="reads">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="92" y="60" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="d2_1" edge="1" parent="p2_sys" source="p2_db_d" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;endArrow=open;endFill=0;strokeColor=#000000;fontSize=10;" target="p2_st3" value="reads">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d2_2" edge="1" parent="p2_sys" source="p2_st4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;endArrow=open;endFill=0;strokeColor=#000000;fontSize=10;" target="p2_db_p" value="writes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m2_1" edge="1" parent="1" source="p2_t1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;startArrow=oval;startFill=0;endArrow=open;endFill=0;strokeColor=#000000;fontSize=11;" target="p2_st1" value="credentials">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m2_2" edge="1" parent="1" source="p2_sg1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;startArrow=oval;startFill=0;endArrow=open;endFill=0;strokeColor=#000000;fontSize=11;" target="p2_t2" value="Yes (access)">
+          <mxGeometry relative="1" x="-0.6208" y="5" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="445" y="637" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m2_3" edge="1" parent="1" source="p2_t2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;startArrow=oval;startFill=0;endArrow=open;endFill=0;strokeColor=#000000;fontSize=11;" target="p2_st2" value="package data">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m2_4" edge="1" parent="1" source="p2_sg2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;startArrow=oval;startFill=0;endArrow=open;endFill=0;strokeColor=#000000;fontSize=11;" target="p2_t2" value="No (error)">
+          <mxGeometry relative="1" x="-0.7475" y="5" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="855" y="582" />
+              <mxPoint x="675" y="582" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m2_5" edge="1" parent="1" source="p2_st4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;startArrow=oval;startFill=0;endArrow=open;endFill=0;strokeColor=#000000;fontSize=11;" target="p2_e" value="package created">
+          <mxGeometry relative="1" x="-0.6998" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="1262" y="637" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p3_lbl" parent="1" style="rounded=0;html=1;whiteSpace=wrap;align=left;spacingLeft=8;fontStyle=1;fontSize=12;strokeColor=#000000;fillColor=#f8fafc;fontColor=#000000;" value="PROCESS 3: SIGN-UP, LOGIN AND PACKAGE BOOKING (FR-01 · FR-02 · FR-09 · FR-10 · FR-11)" vertex="1">
+          <mxGeometry height="26" width="690" x="40" y="995" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_cli" parent="1" style="swimlane;horizontal=0;whiteSpace=wrap;html=1;startSize=30;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;fontStyle=1;" value="Client" vertex="1">
+          <mxGeometry height="210" width="2180" x="40" y="1021" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_s" parent="p3_cli" style="shape=mxgraph.bpmn.event;html=1;verticalLabelPosition=bottom;verticalAlign=top;align=center;outline=standard;symbol=general;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Start" vertex="1">
+          <mxGeometry height="36" width="36" x="45" y="87" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_g1" parent="p3_cli" style="shape=mxgraph.bpmn.gateway2;html=1;verticalLabelPosition=top;verticalAlign=bottom;align=center;gwType=exclusive;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Has an&#10;account?" vertex="1">
+          <mxGeometry height="50" width="50" x="125" y="80" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_t1" parent="p3_cli" style="shape=mxgraph.bpmn.task;html=1;whiteSpace=wrap;rectStyle=rounded;size=10;taskType=user;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Enter name, email&#10;and password (FR-01)" vertex="1">
+          <mxGeometry height="56" width="165" x="230" y="22" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_t2" parent="p3_cli" style="shape=mxgraph.bpmn.task;html=1;whiteSpace=wrap;rectStyle=rounded;size=10;taskType=user;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Enter email and&#10;password (FR-02)" vertex="1">
+          <mxGeometry height="56" width="165" x="230" y="123" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_g2" parent="p3_cli" style="shape=mxgraph.bpmn.gateway2;html=1;verticalLabelPosition=top;verticalAlign=bottom;align=center;gwType=exclusive;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="What does&#10;the client want?" vertex="1">
+          <mxGeometry height="50" width="50" x="1000" y="80" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_t3" parent="p3_cli" style="shape=mxgraph.bpmn.task;html=1;whiteSpace=wrap;rectStyle=rounded;size=10;taskType=user;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Choose package and number&#10;of people (FR-10)" vertex="1">
+          <mxGeometry height="56" width="175" x="1160" y="22" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_t4" parent="p3_cli" style="shape=mxgraph.bpmn.task;html=1;whiteSpace=wrap;rectStyle=rounded;size=10;taskType=user;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Request booking&#10;history (FR-11)" vertex="1">
+          <mxGeometry height="56" width="175" x="1130" y="132" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_e1" parent="p3_cli" style="shape=mxgraph.bpmn.event;html=1;verticalLabelPosition=bottom;verticalAlign=top;align=center;outline=end;symbol=general;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;strokeWidth=3;" value="Booking&#10;Confirmed" vertex="1">
+          <mxGeometry height="36" width="36" x="2090" y="32" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_e2" parent="p3_cli" style="shape=mxgraph.bpmn.event;html=1;verticalLabelPosition=bottom;verticalAlign=top;align=center;outline=end;symbol=general;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;strokeWidth=3;" value="History&#10;Viewed" vertex="1">
+          <mxGeometry height="36" width="36" x="2090" y="142" as="geometry" />
+        </mxCell>
+        <mxCell id="f3_1" edge="1" parent="p3_cli" source="p3_s" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;" target="p3_g1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f3_2" edge="1" parent="p3_cli" source="p3_g1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=11;" target="p3_t1" value="No">
+          <mxGeometry relative="1" x="0.4545" y="1" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="150" y="50" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="f3_3" edge="1" parent="p3_cli" source="p3_g1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=11;" target="p3_t2" value="Yes">
+          <mxGeometry relative="1" x="0.2727" y="1" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="150" y="160" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="f3_4" edge="1" parent="p3_cli" source="p3_g2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=11;" target="p3_t3" value="Book">
+          <mxGeometry relative="1" x="0.3939" y="1" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="1025" y="50" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="f3_5" edge="1" parent="p3_cli" source="p3_g2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=11;" target="p3_t4" value="History">
+          <mxGeometry relative="1" x="0.2593" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="1025" y="160" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p3_sys" parent="1" style="swimlane;horizontal=0;whiteSpace=wrap;html=1;startSize=30;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;fontStyle=1;" value="Viajes Aventura System" vertex="1">
+          <mxGeometry height="330" width="2180" x="40" y="1261" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_db_u1" parent="p3_sys" style="shape=datastore;whiteSpace=wrap;html=1;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;fontSize=11;" value="DB: users" vertex="1">
+          <mxGeometry height="60" width="75" x="40" y="22.5" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_st3" parent="p3_sys" style="shape=mxgraph.bpmn.task;html=1;whiteSpace=wrap;rectStyle=rounded;size=10;taskType=service;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Check credentials and&#10;bcrypt hash (FR-02)" vertex="1">
+          <mxGeometry height="55" width="165" x="230" y="25" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_sg2" parent="p3_sys" style="shape=mxgraph.bpmn.gateway2;html=1;verticalLabelPosition=middle;labelPosition=right;align=left;verticalAlign=middle;gwType=exclusive;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Is access&#10;valid?" vertex="1">
+          <mxGeometry height="50" width="50" x="287" y="125" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_sg3" parent="p3_sys" style="shape=mxgraph.bpmn.gateway2;html=1;verticalLabelPosition=bottom;verticalAlign=top;align=center;gwType=exclusive;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Are attempts&#10;&lt; 3?" vertex="1">
+          <mxGeometry height="50" width="50" x="287" y="225" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_err3" parent="p3_sys" style="shape=mxgraph.bpmn.event;html=1;verticalLabelPosition=bottom;verticalAlign=top;align=center;outline=end;symbol=terminate;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;strokeWidth=3;" value="Account&#10;Locked" vertex="1">
+          <mxGeometry height="36" width="36" x="490" y="232" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_st1" parent="p3_sys" style="shape=mxgraph.bpmn.task;html=1;whiteSpace=wrap;rectStyle=rounded;size=10;taskType=service;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Validate format and unique&#10;email (NFR-02)" vertex="1">
+          <mxGeometry height="55" width="165" x="480" y="25" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_sg1" parent="p3_sys" style="shape=mxgraph.bpmn.gateway2;html=1;verticalLabelPosition=bottom;verticalAlign=top;align=center;gwType=exclusive;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Is registration&#10;valid?" vertex="1">
+          <mxGeometry height="50" width="50" x="690" y="27" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_st2" parent="p3_sys" style="shape=mxgraph.bpmn.task;html=1;whiteSpace=wrap;rectStyle=rounded;size=10;taskType=service;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Hash password (bcrypt) and&#10;save client (NFR-01)" vertex="1">
+          <mxGeometry height="55" width="165" x="785" y="25" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_db_u2" parent="p3_sys" style="shape=datastore;whiteSpace=wrap;html=1;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;fontSize=11;" value="DB: users" vertex="1">
+          <mxGeometry height="60" width="75" x="830" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_st4" parent="p3_sys" style="shape=mxgraph.bpmn.task;html=1;whiteSpace=wrap;rectStyle=rounded;size=10;taskType=service;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Get available&#10;packages (FR-09)" vertex="1">
+          <mxGeometry height="55" width="165" x="600" y="222.5" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_db_p" parent="p3_sys" style="shape=datastore;whiteSpace=wrap;html=1;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;fontSize=11;" value="DB:&#10;tour_packages" vertex="1">
+          <mxGeometry height="60" width="117.5" x="840" y="220" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_st8" parent="p3_sys" style="shape=mxgraph.bpmn.task;html=1;whiteSpace=wrap;rectStyle=rounded;size=10;taskType=service;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Get client booking&#10;history (FR-11)" vertex="1">
+          <mxGeometry height="55" width="175" x="1110" y="210" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_st5" parent="p3_sys" style="shape=mxgraph.bpmn.task;html=1;whiteSpace=wrap;rectStyle=rounded;size=10;taskType=service;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Validate available slots&#10;and quantity (NFR-02)" vertex="1">
+          <mxGeometry height="55" width="170" x="1350" y="25" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_sg4" parent="p3_sys" style="shape=mxgraph.bpmn.gateway2;html=1;verticalLabelPosition=bottom;verticalAlign=top;align=center;gwType=exclusive;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Are slots&#10;valid?" vertex="1">
+          <mxGeometry height="50" width="50" x="1570" y="27" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_st6" parent="p3_sys" style="shape=mxgraph.bpmn.task;html=1;whiteSpace=wrap;rectStyle=rounded;size=10;taskType=service;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Calculate total booking&#10;price (FR-08)" vertex="1">
+          <mxGeometry height="55" width="160" x="1670" y="25" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_st7" parent="p3_sys" style="shape=mxgraph.bpmn.task;html=1;whiteSpace=wrap;rectStyle=rounded;size=10;taskType=service;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Save booking and&#10;take slots (FR-10)" vertex="1">
+          <mxGeometry height="55" width="170" x="1880" y="25" as="geometry" />
+        </mxCell>
+        <mxCell id="p3_db_b" parent="p3_sys" style="shape=datastore;whiteSpace=wrap;html=1;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;fontSize=11;" value="DB:&#10;bookings" vertex="1">
+          <mxGeometry height="60" width="75" x="1927" y="207" as="geometry" />
+        </mxCell>
+        <mxCell id="f3_6" edge="1" parent="p3_sys" source="p3_st1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;" target="p3_sg1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f3_7" edge="1" parent="p3_sys" source="p3_sg1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=11;" target="p3_st2" value="Yes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f3_8" edge="1" parent="p3_sys" source="p3_st3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;" target="p3_sg2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f3_9" edge="1" parent="p3_sys" source="p3_sg2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=11;" target="p3_st4" value="Yes">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="570" y="150" />
+              <mxPoint x="570" y="250" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="f3_10" edge="1" parent="p3_sys" source="p3_sg2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=11;" target="p3_sg3" value="No">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f3_11" edge="1" parent="p3_sys" source="p3_sg3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=11;" target="p3_err3" value="No (3 failures)">
+          <mxGeometry relative="1" x="-0.2048" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="f3_12" edge="1" parent="p3_sys" source="p3_st5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;" target="p3_sg4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f3_13" edge="1" parent="p3_sys" source="p3_sg4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=11;" target="p3_st6" value="Yes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f3_14" edge="1" parent="p3_sys" source="p3_st6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;" target="p3_st7">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d3_1" edge="1" parent="p3_sys" source="p3_st2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;endArrow=open;endFill=0;strokeColor=#000000;fontSize=10;" target="p3_db_u2" value="writes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d3_2" edge="1" parent="p3_sys" source="p3_db_u1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;endArrow=open;endFill=0;strokeColor=#000000;fontSize=10;" target="p3_st3" value="reads">
+          <mxGeometry relative="1" x="0.3043" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="d3_3" edge="1" parent="p3_sys" source="p3_db_p" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;endArrow=open;endFill=0;strokeColor=#000000;fontSize=10;" target="p3_st4" value="reads">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d3_4" edge="1" parent="p3_sys" source="p3_st7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;endArrow=open;endFill=0;strokeColor=#000000;fontSize=10;" target="p3_db_b" value="writes">
+          <mxGeometry relative="1" x="0.4039" as="geometry">
+            <mxPoint y="1" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="d3_5" edge="1" parent="p3_sys" source="p3_db_b" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;endArrow=open;endFill=0;strokeColor=#000000;fontSize=10;" target="p3_st8" value="reads">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m3_1" edge="1" parent="1" source="p3_t1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;startArrow=oval;startFill=0;endArrow=open;endFill=0;strokeColor=#000000;fontSize=11;" target="p3_st1" value="registration data">
+          <mxGeometry relative="1" x="0.2338" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="465" y="1090" />
+              <mxPoint x="465" y="1313" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m3_2" edge="1" parent="1" source="p3_sg1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;startArrow=oval;startFill=0;endArrow=open;endFill=0;strokeColor=#000000;fontSize=11;" target="p3_t1" value="No (error)">
+          <mxGeometry relative="1" x="-0.8613" y="5" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="755" y="1060" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m3_3" edge="1" parent="1" source="p3_st2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;startArrow=oval;startFill=0;endArrow=open;endFill=0;strokeColor=#000000;fontSize=11;" target="p3_t2" value="account created">
+          <mxGeometry relative="1" x="-0.8758" y="7" as="geometry">
+            <mxPoint x="-1" as="offset" />
+            <Array as="points">
+              <mxPoint x="907.5" y="1180" />
+              <mxPoint x="450" y="1180" />
+              <mxPoint x="450" y="1181" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m3_4" edge="1" parent="1" source="p3_t2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;startArrow=oval;startFill=0;endArrow=open;endFill=0;strokeColor=#000000;fontSize=11;" target="p3_st3" value="credentials">
+          <mxGeometry relative="1" x="0.1628" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m3_5" edge="1" parent="1" source="p3_sg3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;startArrow=oval;startFill=0;endArrow=open;endFill=0;strokeColor=#000000;fontSize=11;" target="p3_t2" value="Yes (retry)">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="200" y="1511" />
+              <mxPoint x="200" y="1181" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m3_6" edge="1" parent="1" source="p3_st4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;startArrow=oval;startFill=0;endArrow=open;endFill=0;strokeColor=#000000;fontSize=11;entryX=-0.012;entryY=0.556;entryDx=0;entryDy=0;entryPerimeter=0;" target="p3_g2" value="available packages">
+          <mxGeometry relative="1" x="0.6053" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="780" y="1470" />
+              <mxPoint x="1039.4" y="1470" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m3_7" edge="1" parent="1" source="p3_t3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;startArrow=oval;startFill=0;endArrow=open;endFill=0;strokeColor=#000000;fontSize=11;" target="p3_st5" value="booking request">
+          <mxGeometry relative="1" x="0.2129" y="5" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="1355" y="1071" />
+              <mxPoint x="1355" y="1313" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m3_8" edge="1" parent="1" source="p3_sg4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;startArrow=oval;startFill=0;endArrow=open;endFill=0;strokeColor=#000000;fontSize=11;" target="p3_t3" value="No (no slots)">
+          <mxGeometry relative="1" x="-0.8407" y="5" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="1635" y="1071" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m3_9" edge="1" parent="1" source="p3_t4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;startArrow=oval;startFill=0;endArrow=open;endFill=0;strokeColor=#000000;fontSize=11;" target="p3_st8" value="history request">
+          <mxGeometry relative="1" x="-0.6641" y="-8" as="geometry">
+            <mxPoint x="1" as="offset" />
+            <Array as="points">
+              <mxPoint x="1257.5" y="1420" />
+              <mxPoint x="1257.5" y="1420" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m3_10" edge="1" parent="1" source="p3_st7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;startArrow=oval;startFill=0;endArrow=open;endFill=0;strokeColor=#000000;fontSize=11;" target="p3_e1" value="receipt">
+          <mxGeometry relative="1" x="-0.7882" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="2005" y="1071" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m3_11" edge="1" parent="1" source="p3_st8" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;startArrow=oval;startFill=0;endArrow=open;endFill=0;strokeColor=#000000;fontSize=11;" target="p3_e2" value="booking list">
+          <mxGeometry relative="1" x="-0.0469" as="geometry">
+            <Array as="points">
+              <mxPoint x="1290" y="1400" />
+              <mxPoint x="2148" y="1400" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="legend" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;strokeColor=#000000;fillColor=#f8fafc;fontColor=#000000;spacingLeft=8;" value="BPMN 2.0 legend:  solid line = internal sequence flow  ·  dashed line with circle = message between outside actor and system  ·  diamond with X = exclusive gateway  ·  cylinder = data store (DB)" vertex="1">
+          <mxGeometry height="34" width="2180" x="40" y="1615" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

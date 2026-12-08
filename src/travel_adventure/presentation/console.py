@@ -1,0 +1,349 @@
+"""Terminal helpers: one accent colour, one rail glyph, no boxes, no emojis.
+
+Look
+  * titles are a bold word followed by a thin rule that fits the terminal;
+  * messages start with a small coloured bar (green = done, red = problem);
+  * packages are shown as three-line tickets: price, dates + seat gauge, route;
+  * the prompt is ``label ›`` and line editing (arrows, history) works when the
+    platform has `readline`.
+
+Safety
+  * every text that comes from the database goes through `safe()`: a control or
+    escape character stored there can never reach the terminal;
+  * colour is OFF when output is piped, TERM=dumb or NO_COLOR is set
+    (https://no-color.org); without UTF-8 the glyphs fall back to ASCII.
+
+No business rules live here.
+"""
+import getpass
+import os
+import shutil
+import sys
+import textwrap
+import unicodedata
+from datetime import date
+from decimal import Decimal
+from typing import Callable, List, Optional, Sequence, Tuple, TypeVar
+
+from .. import messages as m
+from ..models import Booking, Destination, TourPackage
+from ..exceptions import ValidationError
+
+try:                                   # arrow keys + history for input(); absent on Windows
+    import readline  # noqa: F401
+    _READLINE = True
+except ImportError:                    # pragma: no cover - platform dependent
+    _READLINE = False
+
+T = TypeVar("T")
+
+MAX_INPUT_CHARS = 2000      # longer input is REFUSED (not silently cut)
+MAX_RETRIES = 5             # a field is asked at most this many times
+MARGIN = "  "
+GAUGE_CELLS = 10
+
+# Enum values are English (they match the DB); the screen is Spanish.
+_STATUS_ES = {"AVAILABLE": "disponible", "INACTIVE": "inactivo",
+              "CONFIRMED": "confirmada", "CANCELLED": "cancelada"}
+_MONTHS_ES = ("ene", "feb", "mar", "abr", "may", "jun",
+              "jul", "ago", "sep", "oct", "nov", "dic")
+
+# ---- capabilities of this terminal (read once) ------------------------------------
+_COLOR = (sys.stdout.isatty() and "NO_COLOR" not in os.environ
+          and os.environ.get("TERM") != "dumb"
+          and (os.name != "nt" or "WT_SESSION" in os.environ))
+_UTF8 = (sys.stdout.encoding or "").lower().replace("-", "") == "utf8"
+_ACCENT = "38;5;80" if "256" in os.environ.get("TERM", "") or os.environ.get("COLORTERM") else "36"
+
+if _UTF8:
+    _RULE, _ARROW, _SEP, _PROMPT, _LINK, _ELLIPSIS = "─", "→", "·", "›", "──", "…"
+    _GAUGE_ON, _GAUGE_OFF, _BAR = "▰", "▱", "▎"
+else:
+    _RULE, _ARROW, _SEP, _PROMPT, _LINK, _ELLIPSIS = "-", "->", "|", ">", "--", "~"
+    _GAUGE_ON, _GAUGE_OFF, _BAR = "#", "-", "|"
+
+
+# ---- text helpers ----------------------------------------------------------------
+def _paint(code: str, text: str, prompt: bool = False) -> str:
+    """Wrap `text` in an ANSI colour. In a prompt, readline needs the escapes marked."""
+    if not _COLOR:
+        return text
+    start, end = f"\033[{code}m", "\033[0m"
+    if prompt and _READLINE:
+        start, end = f"\001{start}\002", f"\001{end}\002"
+    return f"{start}{text}{end}"
+
+
+def dim(text: str) -> str:
+    return _paint("2", text)
+
+
+def bold(text: str) -> str:
+    return _paint("1", text)
+
+
+def accent(text: str, prompt: bool = False) -> str:
+    return _paint(_ACCENT, text, prompt)
+
+
+def safe(value: object) -> str:
+    """Printable copy of any value: control/format characters become '?'."""
+    return "".join("?" if unicodedata.category(c).startswith("C") else c for c in str(value))
+
+
+def _char_width(char: str) -> int:
+    if unicodedata.combining(char):
+        return 0
+    return 2 if unicodedata.east_asian_width(char) in ("W", "F") else 1
+
+
+def _vlen(text: str) -> int:
+    """Width on screen (accents count 1, CJK counts 2)."""
+    return sum(_char_width(c) for c in text)
+
+
+def _fit(text: str, width: int) -> str:
+    """Cut to `width` screen columns, ending in an ellipsis when something was removed."""
+    if _vlen(text) <= width:
+        return text
+    out, used = [], 0
+    for char in text:
+        w = _char_width(char)
+        if used + w > width - 1:
+            break
+        out.append(char)
+        used += w
+    return "".join(out) + _ELLIPSIS
+
+
+def _pad(text: str, width: int, right: bool = False) -> str:
+    gap = " " * max(0, width - _vlen(text))
+    return gap + text if right else text + gap
+
+
+def width() -> int:
+    """Usable columns: the terminal minus the margin, kept between 60 and 96."""
+    return max(60, min(shutil.get_terminal_size((80, 24)).columns - len(MARGIN) * 2, 96))
+
+
+def money(value: Decimal) -> str:
+    return f"${value:,.2f}"
+
+
+def _day(value: date, with_year: bool = False) -> str:
+    text = f"{value.day} {_MONTHS_ES[value.month - 1]}"
+    return f"{text} {value.year}" if with_year else text
+
+
+def period(start: date, end: date) -> str:
+    """'10 ene → 17 ene 2027'  (years only where they differ)."""
+    if start.year == end.year:
+        return f"{_day(start)} {_ARROW} {_day(end, True)}"
+    return f"{_day(start, True)} {_ARROW} {_day(end, True)}"
+
+
+def gauge(available: int, total: int) -> str:
+    """Seat gauge: ▰▰▰▰▰▱▱▱▱▱. Never shows an empty bar while seats remain."""
+    ratio = available / total if total else 0.0
+    filled = GAUGE_CELLS if ratio >= 1 else (max(1, round(ratio * GAUGE_CELLS)) if available else 0)
+    code = "32" if ratio > 0.5 else ("33" if ratio > 0.2 else "31")
+    return _paint(code, _GAUGE_ON * filled) + dim(_GAUGE_OFF * (GAUGE_CELLS - filled))
+
+
+def _two_sides(left: str, right: str, plain_left: str, plain_right: str) -> str:
+    """`left` ... `right` on one line. The *plain_* copies are used to measure."""
+    gap = max(2, width() - _vlen(plain_left) - _vlen(plain_right))
+    return f"{MARGIN}{left}{' ' * gap}{right}"
+
+
+# ---- output ----------------------------------------------------------------------
+def banner() -> None:
+    mark = accent("●") + dim(f"{_LINK}○{_LINK}○") if _UTF8 else "o--o--o"
+    print(f"\n{MARGIN}{bold('Viajes Aventura')}   {mark}")
+
+
+def title(text: str, right: str = "") -> None:
+    text, right = safe(text), safe(right)
+    used = _vlen(text) + 1 + (_vlen(right) + 1 if right else 0)
+    rule = _RULE * max(3, width() - used)
+    tail = f" {dim(right)}" if right else ""
+    print(f"\n{MARGIN}{bold(text)} {dim(rule)}{tail}")
+
+
+def _message(kind_code: str, glyph: str, text: str) -> None:
+    mark = _paint(kind_code, glyph)
+    lines = textwrap.wrap(safe(text), width() - 2) or [""]
+    print(f"{MARGIN}{mark} {lines[0]}")
+    for extra in lines[1:]:
+        print(f"{MARGIN}{' ' * _vlen(glyph)} {extra}")
+
+
+def ok(text: str) -> None:
+    _message("32", _BAR if _COLOR and _UTF8 else "+", text)
+
+
+def error(text: str) -> None:
+    _message("31", _BAR if _COLOR and _UTF8 else "!", text)
+
+
+def info(text: str) -> None:
+    print(f"{MARGIN}{dim(safe(text))}")
+
+
+def table(headers: Sequence[str], rows: Sequence[Sequence[object]], right: Sequence[int] = (),
+          max_width: int = 34, dim_rows: Sequence[int] = ()) -> None:
+    """Plain aligned table. `right` = right-aligned columns; `dim_rows` = row indexes to grey out."""
+    if not rows:
+        return
+    cells = [[_fit(safe(c), max_width) for c in row] for row in rows]
+    widths = [max([_vlen(h)] + [_vlen(r[i]) for r in cells]) for i, h in enumerate(headers)]
+    gaps = 2 * (len(widths) - 1)
+    while sum(widths) + gaps > width() and max(widths) > 8:      # narrow terminal: shrink widest
+        widths[widths.index(max(widths))] -= 1
+    cells = [[_fit(c, widths[i]) for i, c in enumerate(r)] for r in cells]
+
+    def line(values: Sequence[str]) -> str:
+        parts = [_pad(v, w, i in right) for i, (v, w) in enumerate(zip(values, widths))]
+        return MARGIN + "  ".join(parts).rstrip()
+
+    print(dim(line([_fit(h, w) for h, w in zip(headers, widths)])))
+    for index, row in enumerate(cells):
+        print(dim(line(row)) if index in dim_rows else line(row))
+
+
+def show_destinations(items: Sequence[Destination], with_status: bool = False) -> None:
+    if not items:
+        info("No hay destinos.")
+        return
+    headers = ["Id", "Destino", "Ubicación", "Costo/día"] + (["Estado"] if with_status else [])
+    rows = [[str(d.destination_id), d.name, d.location, money(d.daily_cost)]
+            + ([_STATUS_ES[d.status.value]] if with_status else []) for d in items]
+    inactive = [i for i, d in enumerate(items) if not d.is_available]
+    table(headers, rows, right=(0, 3), dim_rows=inactive)
+
+
+def show_packages(items: Sequence[TourPackage]) -> None:
+    """Three-line tickets: name + price / dates + seat gauge / route in visit order."""
+    if not items:
+        info("No hay paquetes disponibles.")
+        return
+    for index, p in enumerate(items):
+        if index:
+            print()                                    # one blank line BETWEEN tickets
+        code = str(p.package_id)
+        name = _fit(safe(p.name), max(10, width() - 5 - len(money(p.total_price)) - 6))
+        price = f"{money(p.total_price)} p/p"
+        print(_two_sides(f"{accent(code.rjust(3))}  {bold(name)}", bold(price),
+                         f"{code.rjust(3)}  {name}", price))
+
+        seats = f"{p.available_slots} de {p.total_slots} cupos"
+        when = _fit(f"{period(p.start_date, p.end_date)} {_SEP} {p.trip_days} días",
+                    width() - 5 - GAUGE_CELLS - 1 - len(seats) - 2)     # never wider than the terminal
+        print(_two_sides(f"     {when}", f"{gauge(p.available_slots, p.total_slots)} {seats}",
+                         f"     {when}", f"{' ' * GAUGE_CELLS} {seats}"))
+
+        route = f" {_LINK} ".join(f"{safe(s.destination_name)} {s.stay_days} d" for s in p.stops)
+        print(f"{MARGIN}     {dim(_fit(route, width() - 5))}")
+
+
+def show_bookings(items: Sequence[Booking]) -> None:
+    if not items:
+        info("Aún no tienes reservas.")
+        return
+    table(["Reserva", "Paquete", "Pers.", "Total", "Estado", "Fecha"],
+          [[str(b.booking_id), b.package_name, str(b.people_count), money(b.total_price),
+            _STATUS_ES[b.status.value], b.booking_date.strftime("%Y-%m-%d %H:%M")] for b in items],
+          right=(0, 2, 3),
+          dim_rows=[i for i, b in enumerate(items) if b.status.value != "CONFIRMED"])
+    active = [b for b in items if b.status.value == "CONFIRMED"]
+    total = sum((b.total_price for b in active), Decimal("0"))
+    print()
+    info(f"{len(active)} activa{'s' if len(active) != 1 else ''} {_SEP} {money(total)}")
+
+
+def menu(heading: str, options: Sequence[str], exit_label: str, who: str = "") -> None:
+    title(heading, who)
+    entries: List[Tuple[str, str]] = [(str(n), label) for n, label in enumerate(options, 1)]
+    two_columns = len(entries) > 4 and width() >= 64
+    if two_columns:
+        rows = (len(entries) + 1) // 2
+        col = max(_vlen(label) for _, label in entries[:rows]) + 6
+        for r in range(rows):
+            left = entries[r]
+            cell = f"{accent(left[0].rjust(2))}  {_pad(safe(left[1]), col - 4)}"
+            if r + rows < len(entries):
+                right = entries[r + rows]
+                cell += f"{accent(right[0].rjust(2))}  {safe(right[1])}"
+            print(f"{MARGIN}{cell.rstrip()}")
+    else:
+        for number, label in entries:
+            print(f"{MARGIN}{accent(number.rjust(2))}  {safe(label)}")
+    print(f"{MARGIN}{dim('0'.rjust(2))}  {dim(exit_label)}")
+
+
+# ---- input -----------------------------------------------------------------------
+def _prompt(label: str) -> str:
+    return f"{MARGIN}{dim(label)} {accent(_PROMPT, prompt=True)} "
+
+
+def ask(label: str) -> str:
+    """Read one line. Too-long input is refused, never silently truncated.
+
+    EOFError (Ctrl+D / closed stdin) and KeyboardInterrupt (Ctrl+C) are NOT caught
+    here: the caller decides (cancel the form, or leave the program).
+    """
+    text = input(_prompt(label))
+    if len(text) > MAX_INPUT_CHARS:
+        raise ValidationError(m.TOO_LONG.format(field="entrada", max=MAX_INPUT_CHARS))
+    return text.strip()
+
+
+def ask_secret(label: str) -> str:
+    text = getpass.getpass(f"{MARGIN}{label} {_PROMPT} ")
+    if len(text) > MAX_INPUT_CHARS:
+        raise ValidationError(m.TOO_LONG.format(field="entrada", max=MAX_INPUT_CHARS))
+    return text
+
+
+def _loop(label: str, cleaner: Callable[[str], T], blank_ok: bool) -> Optional[T]:
+    """Ask again ONLY this field until `cleaner` accepts it (max MAX_RETRIES)."""
+    for _ in range(MAX_RETRIES):
+        try:
+            raw = ask(label)
+            if not raw and blank_ok:
+                return None
+            return cleaner(raw)
+        except ValidationError as exc:
+            error(str(exc))
+    raise ValidationError(m.TOO_MANY_RETRIES)
+
+
+def ask_valid(label: str, cleaner: Callable[[str], T]) -> T:
+    result = _loop(label, cleaner, blank_ok=False)
+    if result is None:                               # unreachable; keeps the types honest
+        raise ValidationError(m.TOO_MANY_RETRIES)
+    return result
+
+
+def ask_optional(label: str, cleaner: Callable[[str], T]) -> Optional[T]:
+    """Blank answer = None (keep the current value)."""
+    return _loop(label, cleaner, blank_ok=True)
+
+
+def confirm(question: str) -> bool:
+    return ask(f"{question} [s/N]").lower() in ("s", "si", "sí", "y", "yes")
+
+
+def new_password(check: Callable[[str], None]) -> str:
+    """Ask twice (a typo here would lock the user out for good) and check strength."""
+    for _ in range(MAX_RETRIES):
+        first = ask_secret("Contraseña")
+        try:
+            check(first)
+        except ValidationError as exc:
+            error(str(exc))
+            continue
+        if ask_secret("Repite la contraseña") == first:
+            return first
+        error(m.PASSWORD_MISMATCH)
+    raise ValidationError(m.TOO_MANY_RETRIES)
