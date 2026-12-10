@@ -45,4 +45,4 @@ class IntegrityViolation(DatabaseError):
 
 
 class FormCancelled(Exception):
-    """Raised by the terminal layer when the user enters :volver in a form."""
+    """Raised by the terminal layer when the user enters 0 in a form."""

@@ -68,8 +68,9 @@ src/travel_adventure/
 2. `services/catalog.py` entrega paquetes activos cuyo viaje no ha finalizado.
 3. `repositories.py` recupera el paquete junto con sus destinos en orden de visita.
 4. `presentation/console.py` presenta fechas, cupos, precio, estado e itinerario.
-5. Si existe una sesión de cliente y el paquete admite reservas, `services/bookings.py` cotiza y confirma la operación.
-6. `repositories.py` descuenta cupos con una actualización atómica y registra la reserva dentro de una transacción.
+5. Si no hay sesión, el menú permite iniciar sesión o crear una cuenta desde el detalle; después de autenticar, continúa con la reserva seleccionada. Si la sesión ya pertenece a un cliente, pasa directamente a la confirmación.
+6. `services/bookings.py` cotiza y confirma la operación.
+7. `repositories.py` descuenta cupos con una actualización atómica y registra la reserva dentro de una transacción.
 
 ### Cambiar el estado administrativo de un paquete
 
@@ -80,7 +81,7 @@ src/travel_adventure/
 
 ### Cancelar un formulario
 
-`console.ask()` y `console.ask_secret()` reconocen `:volver` y lanzan `FormCancelled`. El menú captura la señal y regresa al menú anterior sin guardar los datos parciales.
+`console.ask()` y `console.ask_secret()` reconocen `0` y lanzan `FormCancelled`. La lectura de opciones de menú permite seleccionar `0` como regreso sin cancelar la entrada. El menú captura la señal y regresa al menú anterior sin guardar los datos parciales. En los menús, la opción `0` conserva su función de volver sin tratarse como cancelación del formulario.
 
 ## Criterios de organización
 
@@ -91,3 +92,10 @@ src/travel_adventure/
 - Evitar duplicar reglas de negocio en los menús y repositorios.
 
 La arquitectura mantiene la separación `presentation → services → repositories → data/database`. El módulo `models.py` calcula el estado operativo del paquete; la capa de servicios controla qué estados administrativos se pueden cambiar y qué operaciones permite cada rol.
+
+
+### Gestión reversible de destinos
+
+- El listado administrativo usa `ORDER BY destination_id ASC`, por lo que el identificador permanece en orden ascendente aunque cambie el nombre.
+- La acción `Desactivar destino` conserva la fila y cambia su estado a `INACTIVE`. Los paquetes existentes mantienen su itinerario histórico.
+- `Reactivar destino` muestra únicamente destinos inactivos y permite devolverlos a `AVAILABLE`. No se ofrece borrado físico desde el menú para evitar perder un destino que luego se quiera recuperar.

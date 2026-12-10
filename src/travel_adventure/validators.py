@@ -12,7 +12,8 @@ from decimal import Decimal
 from typing import Iterable, List, Optional, Tuple, Union
 
 from . import config, messages as m
-from .models import Booking, Destination, TourPackage, User, parse_money
+from .models import (Booking, Destination, DestinationStatus, PackageStatus,
+                     TourPackage, User, parse_money)
 from .exceptions import ValidationError
 
 Raw = Union[str, int]      # what a service receives from the outside, before validation
@@ -35,6 +36,20 @@ def clean_text(value: object, field: str, max_len: int, required: bool = True) -
     # Unicode category "C*" = control (\x00, \x7f), format (zero-width, U+202E bidi), unassigned...
     if any(unicodedata.category(c).startswith("C") for c in text):
         raise ValidationError(m.INVALID_CHARS.format(field=field))
+    return text
+
+
+def clean_name(value: object, field: str, max_len: int) -> str:
+    """Normalize a display name so duplicate checks are consistent.
+
+    Names keep their original case, but Unicode is normalized and repeated
+    whitespace is collapsed. This avoids values such as ``"La  Serena"`` and
+    ``" La Serena "`` being treated as different names.
+    """
+    text = clean_text(value, field, max_len)
+    text = " ".join(unicodedata.normalize("NFC", text).split())
+    if len(text) > max_len:
+        raise ValidationError(m.TOO_LONG.format(field=field, max=max_len))
     return text
 
 
@@ -112,17 +127,25 @@ def validate_registration(name: object, email: object, password: object,
 
 
 def validate_destination(destination: Destination) -> None:
-    clean_text(destination.name, "nombre", config.NAME_MAX)
+    clean_name(destination.name, "nombre", config.NAME_MAX)
     clean_text(destination.description, "descripción", config.DESCRIPTION_MAX)
     clean_text(destination.location, "ubicación", config.LOCATION_MAX)
     clean_money(destination.daily_cost, "costo diario",
                 Decimal("0.01"), Decimal(config.MAX_DAILY_COST))
+    if not isinstance(destination.status, DestinationStatus):
+        raise ValidationError(m.DESTINATION_STATUS_INVALID)
 
 
 def validate_package(package: TourPackage, today: Optional[date] = None) -> None:
     today = today or date.today()
-    clean_text(package.name, "nombre", config.NAME_MAX)
+    clean_name(package.name, "nombre", config.NAME_MAX)
     clean_text(package.description, "descripción", config.DESCRIPTION_MAX)
+    if not isinstance(package.status, PackageStatus):
+        raise ValidationError(m.PACKAGE_STATUS_INVALID)
+    if not isinstance(package.start_date, date) or isinstance(package.start_date, datetime):
+        raise ValidationError(m.INVALID_DATE.format(field="fecha de inicio"))
+    if not isinstance(package.end_date, date) or isinstance(package.end_date, datetime):
+        raise ValidationError(m.INVALID_DATE.format(field="fecha de fin"))
     if package.end_date <= package.start_date:                 # BPMN P2: end > start
         raise ValidationError(m.DATE_ORDER)
     if package.start_date <= today:
@@ -131,8 +154,10 @@ def validate_package(package: TourPackage, today: Optional[date] = None) -> None
         raise ValidationError(m.DATE_TOO_FAR.format(days=config.MAX_DAYS_AHEAD))
     if package.trip_days > config.MAX_TRIP_DAYS:
         raise ValidationError(m.TRIP_TOO_LONG.format(days=config.MAX_TRIP_DAYS))
-    clean_int(package.total_slots, "cupos", 1, config.MAX_SLOTS_PER_PACKAGE)   # slots > 0
-    if not 0 <= package.available_slots <= package.total_slots:
+    clean_int(package.total_slots, "cupos", 1, config.MAX_SLOTS_PER_PACKAGE)
+    if (isinstance(package.available_slots, bool)
+            or not isinstance(package.available_slots, int)
+            or not 0 <= package.available_slots <= package.total_slots):
         raise ValidationError(m.OUT_OF_RANGE.format(
             field="cupos disponibles", min=0, max=package.total_slots))
     if len(package.stops) < config.MIN_DESTINATIONS_PER_PACKAGE:
@@ -141,23 +166,43 @@ def validate_package(package: TourPackage, today: Optional[date] = None) -> None
     if len(package.stops) > config.MAX_DESTINATIONS_PER_PACKAGE:
         raise ValidationError(m.TOO_MANY_DESTINATIONS.format(
             max=config.MAX_DESTINATIONS_PER_PACKAGE))
-    ids = [s.destination_id for s in package.stops]
+    ids = [clean_int(s.destination_id, "destino", 1, config.MAX_ID)
+           for s in package.stops]
     if len(ids) != len(set(ids)):
         raise ValidationError(m.DUPLICATE_DESTINATION_IN_PACKAGE)
-    for stop in package.stops:
-        clean_int(stop.stay_days, "días de estadía", 1, config.MAX_STAY_DAYS)
-    stays = sum(s.stay_days for s in package.stops)
+    orders = [clean_int(s.stop_order, "orden del destino", 1,
+                        config.MAX_DESTINATIONS_PER_PACKAGE) for s in package.stops]
+    if sorted(orders) != list(range(1, len(package.stops) + 1)):
+        raise ValidationError(m.INVALID_STOP_ORDER)
+    stay_days = [clean_int(stop.stay_days, "días de estadía", 1, config.MAX_STAY_DAYS)
+                 for stop in package.stops]
+    stays = sum(stay_days)
     if stays > package.trip_days:                              # the stops must fit in the dates
         raise ValidationError(m.STAYS_EXCEED_TRIP.format(stays=stays, trip=package.trip_days))
-    if package.total_price > config.MAX_PACKAGE_PRICE:
-        raise ValidationError(m.PRICE_TOO_HIGH.format(max=config.MAX_PACKAGE_PRICE))
+    clean_money(package.total_price, "precio por persona",
+                Decimal("0.01"), Decimal(config.MAX_PACKAGE_PRICE))
 
 
 def validate_stops_input(stops: Iterable[Tuple[Raw, Raw]]) -> List[Tuple[int, int]]:
     """Check the raw (destination_id, days) pairs before touching the DB."""
+    try:
+        raw_stops = list(stops)
+    except TypeError:
+        raise ValidationError(m.INVALID_STOPS) from None
+    if len(raw_stops) > config.MAX_DESTINATIONS_PER_PACKAGE:
+        raise ValidationError(m.TOO_MANY_DESTINATIONS.format(
+            max=config.MAX_DESTINATIONS_PER_PACKAGE))
     result: List[Tuple[int, int]] = []
-    for dest_id, days in stops:
-        result.append((clean_int(dest_id, "destino", 1, config.MAX_ID),
+    seen = set()
+    for item in raw_stops:
+        if not isinstance(item, (tuple, list)) or len(item) != 2:
+            raise ValidationError(m.INVALID_STOPS)
+        dest_id, days = item
+        clean_id = clean_int(dest_id, "destino", 1, config.MAX_ID)
+        if clean_id in seen:
+            raise ValidationError(m.DUPLICATE_DESTINATION_IN_PACKAGE)
+        seen.add(clean_id)
+        result.append((clean_id,
                        clean_int(days, "días de estadía", 1, config.MAX_STAY_DAYS)))
     return result
 

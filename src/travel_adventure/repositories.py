@@ -4,6 +4,7 @@ All SQL is kept here. Services call these classes and do not build SQL queries.
 """
 from datetime import date, datetime
 from decimal import Decimal
+import unicodedata
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .data.database import Connection
@@ -36,6 +37,11 @@ def date_text(value: date) -> str:
 
 def datetime_text(value: datetime) -> str:
     return value.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _name_key(value: str) -> str:
+    """Comparison key shared by destination and package duplicate checks."""
+    return " ".join(unicodedata.normalize("NFC", value).split()).casefold()
 
 
 # ---- User repository ------------------------------------------------------------
@@ -94,15 +100,30 @@ class DestinationRepository:
             (destination.name, destination.description, destination.location,
              str(destination.daily_cost), destination.status.value, destination.destination_id))
 
-    def get_by_id(self, conn: Connection, destination_id: int) -> Optional[Destination]:
-        row = conn.execute("SELECT * FROM destinations WHERE destination_id = ?",
-                           (destination_id,)).one()
+    def get_by_id(self, conn: Connection, destination_id: int,
+                  lock: bool = False) -> Optional[Destination]:
+        sql = "SELECT * FROM destinations WHERE destination_id = ?"
+        if lock and conn.engine == "mysql":
+            sql += " FOR UPDATE"
+        row = conn.execute(sql, (destination_id,)).one()
         return self._to_destination(row) if row is not None else None
 
     def get_by_name(self, conn: Connection, name: str) -> Optional[Destination]:
-        row = conn.execute("SELECT * FROM destinations WHERE name = ? ORDER BY destination_id LIMIT 1",
-                           (name,)).one()
-        return self._to_destination(row) if row is not None else None
+        rows = conn.execute(
+            "SELECT * FROM destinations ORDER BY destination_id ASC").all()
+        wanted = _name_key(name)
+        for row in rows:
+            if _name_key(row["name"]) == wanted:
+                return self._to_destination(row)
+        return None
+
+    def name_exists(self, conn: Connection, name: str,
+                    exclude_id: Optional[int] = None) -> bool:
+        rows = conn.execute(
+            "SELECT destination_id, name FROM destinations ORDER BY destination_id ASC").all()
+        wanted = _name_key(name)
+        return any(_name_key(row["name"]) == wanted
+                   and row["destination_id"] != exclude_id for row in rows)
 
     def list_all(self, conn: Connection, only_available: bool = True) -> List[Destination]:
         sql = "SELECT * FROM destinations"
@@ -110,17 +131,14 @@ class DestinationRepository:
         if only_available:
             sql += " WHERE status = ?"
             params = (DestinationStatus.AVAILABLE.value,)
-        rows = conn.execute(sql + " ORDER BY name", params).all()
+        rows = conn.execute(sql + " ORDER BY destination_id ASC", params).all()
         return [self._to_destination(row) for row in rows]
 
-    def is_used_in_packages(self, conn: Connection, destination_id: int) -> bool:
-        row = conn.execute(
-            "SELECT 1 AS used FROM package_destinations WHERE destination_id = ?",
-            (destination_id,)).one()
-        return row is not None
-
-    def delete(self, conn: Connection, destination_id: int) -> None:
-        conn.execute("DELETE FROM destinations WHERE destination_id = ?", (destination_id,))
+    def list_inactive(self, conn: Connection) -> List[Destination]:
+        rows = conn.execute(
+            "SELECT * FROM destinations WHERE status = ? ORDER BY destination_id ASC",
+            (DestinationStatus.INACTIVE.value,)).all()
+        return [self._to_destination(row) for row in rows]
 
     @staticmethod
     def _to_destination(row: Dict[str, Any]) -> Destination:
@@ -157,15 +175,29 @@ class PackageRepository:
                  str(stop.associated_cost)))
         return package_id
 
-    def get_by_id(self, conn: Connection, package_id: int) -> Optional[TourPackage]:
-        row = conn.execute("SELECT * FROM tour_packages WHERE package_id = ?",
-                           (package_id,)).one()
+    def get_by_id(self, conn: Connection, package_id: int,
+                  lock: bool = False) -> Optional[TourPackage]:
+        sql = "SELECT * FROM tour_packages WHERE package_id = ?"
+        if lock and conn.engine == "mysql":
+            sql += " FOR UPDATE"
+        row = conn.execute(sql, (package_id,)).one()
         return self._to_package(conn, row) if row is not None else None
 
     def get_by_name(self, conn: Connection, name: str) -> Optional[TourPackage]:
-        row = conn.execute("SELECT * FROM tour_packages WHERE name = ? ORDER BY package_id LIMIT 1",
-                           (name,)).one()
-        return self._to_package(conn, row) if row is not None else None
+        rows = conn.execute("SELECT * FROM tour_packages ORDER BY package_id ASC").all()
+        wanted = _name_key(name)
+        for row in rows:
+            if _name_key(row["name"]) == wanted:
+                return self._to_package(conn, row)
+        return None
+
+    def name_exists(self, conn: Connection, name: str,
+                    exclude_id: Optional[int] = None) -> bool:
+        rows = conn.execute(
+            "SELECT package_id, name FROM tour_packages ORDER BY package_id ASC").all()
+        wanted = _name_key(name)
+        return any(_name_key(row["name"]) == wanted
+                   and row["package_id"] != exclude_id for row in rows)
 
     def list_public(self, conn: Connection, today: date) -> List[TourPackage]:
         """Active packages whose trip has not finished (upcoming or in progress)."""
@@ -192,6 +224,35 @@ class PackageRepository:
     def set_status(self, conn: Connection, package_id: int, status: PackageStatus) -> None:
         conn.execute("UPDATE tour_packages SET status = ? WHERE package_id = ?",
                      (status.value, package_id))
+
+    def update(self, conn: Connection, package: TourPackage,
+               replace_stops: bool = False) -> None:
+        """Update a package; optional itinerary replacement stays in one transaction."""
+        conn.execute(
+            "UPDATE tour_packages SET name=?, description=?, start_date=?, end_date=?, "
+            "total_slots=?, available_slots=?, total_price=?, status=? WHERE package_id=?",
+            (package.name, package.description, date_text(package.start_date),
+             date_text(package.end_date), package.total_slots, package.available_slots,
+             str(package.total_price), package.status.value, package.package_id))
+        if replace_stops:
+            conn.execute("DELETE FROM package_destinations WHERE package_id = ?",
+                         (package.package_id,))
+            for stop in package.stops:
+                conn.execute(
+                    "INSERT INTO package_destinations "
+                    "(package_id, destination_id, stop_order, stay_days, associated_cost) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (package.package_id, stop.destination_id, stop.stop_order,
+                     stop.stay_days, str(stop.associated_cost)))
+
+    def booking_summary(self, conn: Connection, package_id: int) -> Tuple[int, int]:
+        """Return (all booking records, currently confirmed people) for edit rules."""
+        row = conn.execute(
+            "SELECT COUNT(*) AS booking_count, "
+            "COALESCE(SUM(CASE WHEN status = 'CONFIRMED' THEN people_count ELSE 0 END), 0) "
+            "AS confirmed_people FROM bookings WHERE package_id = ?",
+            (package_id,)).one()
+        return int(row["booking_count"]), int(row["confirmed_people"])
 
     def take_slots(self, conn: Connection, package_id: int, people: int, today: date) -> bool:
         """Atomically subtract seats; sold-out is derived and does not unpublish the package."""

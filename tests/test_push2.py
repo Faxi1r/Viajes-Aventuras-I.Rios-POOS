@@ -200,19 +200,19 @@ class TerminalFlowTests(Push2Base):
             ConsoleApp(self.services).run()
         return output.getvalue()
 
-    def test_form_can_be_cancelled_with_back_command_without_saving(self):
-        output = self.run_app(["2", "Ana", ":volver", "0"])
+    def test_form_can_be_cancelled_with_zero_without_saving(self):
+        output = self.run_app(["2", "Ana", "0", "0"])
         self.assertIn("Acción cancelada", output)
         self.assertFalse(self.services.auth.email_exists("ana@mail.com"))
 
-    def test_secret_field_can_be_cancelled_with_back_command(self):
-        output = self.run_app(["2", "Ana", "ana@mail.com", "0"], secrets=[":volver"])
+    def test_secret_field_can_be_cancelled_with_zero(self):
+        output = self.run_app(["2", "Ana", "ana@mail.com", "0"], secrets=["0"])
         self.assertIn("Acción cancelada", output)
         self.assertFalse(self.services.auth.email_exists("ana@mail.com"))
 
     def test_duplicate_email_is_checked_before_password_is_requested(self):
         self.services.auth.register_user("Ana", "ana@mail.com", CLIENT_PASSWORD)
-        output = self.run_app(["2", "Otra Ana", "ANA@mail.com", "ana2@mail.com", "0"],
+        output = self.run_app(["2", "Otra Ana", "ANA@mail.com", "ana2@mail.com", "0", "0"],
                               secrets=[CLIENT_PASSWORD, CLIENT_PASSWORD])
         self.assertIn("Ya existe una cuenta", output)
         self.assertIn("Cuenta creada", output)
@@ -224,6 +224,97 @@ class TerminalFlowTests(Push2Base):
         self.assertNotIn("Ver destinos", output)
         self.assertNotIn("Ver paquetes", output)
 
+
+    def test_destination_lists_are_stable_in_id_order_not_name_order(self):
+        self.admin_login()
+        created = [
+            self.services.destinations.register("Zulu", "Destino", "Chile", "10"),
+            self.services.destinations.register("Alfa", "Destino", "Chile", "10"),
+            self.services.destinations.register("Mike", "Destino", "Chile", "10"),
+        ]
+        ids = [item.destination_id for item in self.services.destinations.list_all()]
+        self.assertEqual(ids, sorted(item.destination_id for item in created))
+
+    def test_client_logged_in_can_book_from_package_details(self):
+        package = self.make_package(slots=4)
+        self.services.auth.logout()
+        self.services.auth.register_user("Ana", "ana@mail.com", CLIENT_PASSWORD)
+        self.services.auth.login("ana@mail.com", CLIENT_PASSWORD)
+
+        output = self.run_app(["1", str(package.package_id), "s", "2", "s", "0", "0"])
+
+        self.assertNotIn("inicia sesión o crea una cuenta", output.lower())
+        self.assertIn("Reserva", output)
+        self.services.auth.login("ana@mail.com", CLIENT_PASSWORD)
+        history = self.services.bookings.get_booking_history()
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0].people_count, 2)
+
+    def test_guest_can_login_from_package_details_and_continue_booking(self):
+        package = self.make_package(slots=4)
+        self.services.auth.logout()
+        self.services.auth.register_user("Ana", "ana@mail.com", CLIENT_PASSWORD)
+
+        output = self.run_app([
+            "1", str(package.package_id),  # explore and select package
+            "1",                           # login from access prompt
+            "ana@mail.com",
+            "s", "1", "s",               # confirm booking, people, confirm payment
+            "0", "0",                     # logout, exit
+        ], secrets=[CLIENT_PASSWORD])
+
+        self.assertIn("Reserva", output)
+        self.services.auth.login("ana@mail.com", CLIENT_PASSWORD)
+        self.assertEqual(len(self.services.bookings.get_booking_history()), 1)
+
+    def test_new_account_is_logged_in_automatically(self):
+        output = self.run_app(["2", "Ana", "ana@mail.com", "0", "0"],
+                              secrets=[CLIENT_PASSWORD, CLIENT_PASSWORD])
+        self.assertIn("Cuenta creada y sesión iniciada", output)
+        self.assertTrue(self.services.auth.email_exists("ana@mail.com"))
+
+    def test_reactivation_list_only_contains_inactive_destinations(self):
+        self.admin_login()
+        active = self.services.destinations.register("Activa", "Destino", "Chile", "10")
+        inactive = self.services.destinations.register("Inactiva", "Destino", "Chile", "10")
+        self.services.destinations.deactivate(inactive.destination_id)
+        found = self.services.destinations.list_inactive()
+        self.assertEqual([item.destination_id for item in found], [inactive.destination_id])
+        self.assertNotIn(active.destination_id, [item.destination_id for item in found])
+
+
+    def test_guest_can_create_account_from_package_details_and_continue_booking(self):
+        package = self.make_package(slots=4)
+        self.services.auth.logout()
+
+        output = self.run_app([
+            "1", str(package.package_id),  # explore and select package
+            "2",                           # create account from access prompt
+            "Ana", "ana@mail.com",
+            "s", "1", "s",               # confirm booking, people, confirm payment
+            "0", "0",                     # logout, exit
+        ], secrets=[CLIENT_PASSWORD, CLIENT_PASSWORD])
+
+        self.assertIn("Cuenta creada y sesión iniciada", output)
+        self.assertIn("Reserva", output)
+        self.services.auth.login("ana@mail.com", CLIENT_PASSWORD)
+        self.assertEqual(len(self.services.bookings.get_booking_history()), 1)
+
+    def test_active_destination_cannot_be_reactivated_twice(self):
+        self.admin_login()
+        destination = self.services.destinations.register("Activa", "Destino", "Chile", "10")
+        with self.assertRaises(BusinessRuleError):
+            self.services.destinations.reactivate(destination.destination_id)
+
+    def test_guest_is_not_asked_to_login_for_package_that_cannot_be_booked(self):
+        package = self.make_package(slots=1)
+        with Database(self.settings).transaction() as conn:
+            conn.execute("UPDATE tour_packages SET available_slots = 0 WHERE package_id = ?",
+                         (package.package_id,))
+        self.services.auth.logout()
+        output = self.run_app(["1", str(package.package_id), "0", "0"])
+        self.assertIn("no admite nuevas reservas", output.lower())
+        self.assertNotIn("inicia sesión o crea una cuenta", output.lower())
 
 if __name__ == "__main__":
     unittest.main()

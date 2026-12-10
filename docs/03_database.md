@@ -11,7 +11,7 @@ users 1 ──< bookings >── 1 tour_packages 1 ──< package_destinations 
 | users 1 : 0..* bookings | A client can have many bookings. |
 | tour_packages 1 : 0..* bookings | A package receives many bookings. |
 | tour_packages 1 : 0..* package_destinations | **ON DELETE CASCADE** - stops belong to the package. |
-| destinations 1 : 0..* package_destinations | **ON DELETE RESTRICT** - a used destination cannot be deleted. |
+| destinations 1 : 0..* package_destinations | **ON DELETE RESTRICT** - protects destination rows referenced by package itineraries. |
 
 ## Tables
 
@@ -50,7 +50,7 @@ The app converts everything to `Decimal`, `date` and `datetime` when it reads (`
 
 ## Two rules that protect the data
 
-1. **Safe delete (FR-05).** If a destination is in any package, "delete" only sets `status = 'INACTIVE'`. Old packages and bookings keep working. If it is not used, it is really deleted.
+1. **Reversible deactivation (FR-05).** The application does not physically delete destinations from its normal menu. `Desactivar destino` sets `status = 'INACTIVE'` and retains the row whether or not it is already used by a package. Old itineraries keep working, and an administrator can later reactivate the same destination and ID. `ON DELETE RESTRICT` remains a database safeguard for destinations referenced by package itineraries.
 2. **Price snapshot.** `package_destinations.associated_cost` saves `daily_cost × stay_days` when the package is created. Later price changes in `destinations` do not change old packages. A booking saves its own `total_price` too.
 
 ## Migration from the previous package flag

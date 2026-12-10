@@ -45,12 +45,6 @@ class BookingStatus(str, Enum):
     CANCELLED = "CANCELLED"
 
 
-class RemoveOutcome(str, Enum):
-    """What happened when an admin removed a destination (RF-05)."""
-    DELETED = "DELETED"
-    RETIRED = "RETIRED"
-
-
 # ---- Money helpers --------------------------------------------------------------
 TWO_PLACES = Decimal("0.01")
 _MONEY_TEXT_RE = re.compile(r"[0-9]{1,15}(?:\.[0-9]{1,2})?", re.ASCII)
@@ -136,8 +130,8 @@ class Destination:
     def is_available(self) -> bool:
         return self.status == DestinationStatus.AVAILABLE
 
-    def retire(self) -> None:
-        """Soft delete: keep destinations used by existing packages (RF-05)."""
+    def deactivate(self) -> None:
+        """Hide the destination from new packages while retaining its record."""
         self.status = DestinationStatus.INACTIVE
 
 

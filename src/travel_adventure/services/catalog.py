@@ -5,9 +5,9 @@ from decimal import Decimal
 from typing import List, Optional, Sequence, Tuple
 
 from .. import config, messages as m
-from ..models import (Destination, DestinationStatus, PackageStatus, RemoveOutcome, Role, TourPackage)
-from ..exceptions import (BusinessRuleError, IntegrityViolation, NotFoundError, ValidationError)
-from ..data.database import Connection, Database
+from ..models import (Destination, DestinationStatus, PackageStatus, Role, TourPackage)
+from ..exceptions import (BusinessRuleError, NotFoundError, ValidationError)
+from ..data.database import Database
 from ..repositories import DestinationRepository, PackageRepository
 from .. import validators as v
 from ..validators import Raw
@@ -26,12 +26,14 @@ class DestinationService:
                  daily_cost: object) -> Destination:
         self.session.require_role(Role.ADMIN)
         destination = Destination(
-            name=v.clean_text(name, "nombre", config.NAME_MAX),
+            name=v.clean_name(name, "nombre", config.NAME_MAX),
             description=v.clean_text(description, "descripción", config.DESCRIPTION_MAX),
             location=v.clean_text(location, "ubicación", config.LOCATION_MAX),
             daily_cost=v.clean_money(daily_cost, "costo diario", _MIN_COST, _MAX_COST))
         v.validate_destination(destination)
         with self.db.transaction() as conn:
+            if self.repo.name_exists(conn, destination.name):
+                raise BusinessRuleError(m.DESTINATION_NAME_TAKEN)
             destination.destination_id = self.repo.add(conn, destination)
         log.info("Destination created: id=%s", destination.destination_id)
         return destination
@@ -53,12 +55,16 @@ class DestinationService:
         """Change only the fields that are not None."""
         self.session.require_role(Role.ADMIN)
         dest_id = v.clean_int(destination_id, "id", 1, config.MAX_ID)
+        if status is not None and not isinstance(status, DestinationStatus):
+            raise ValidationError(m.DESTINATION_STATUS_INVALID)
         with self.db.transaction() as conn:
-            d = self.repo.get_by_id(conn, dest_id)
+            d = self.repo.get_by_id(conn, dest_id, lock=True)
             if d is None:
                 raise NotFoundError(m.DESTINATION_NOT_FOUND)
             if name is not None:
-                d.name = v.clean_text(name, "nombre", config.NAME_MAX)
+                d.name = v.clean_name(name, "nombre", config.NAME_MAX)
+                if self.repo.name_exists(conn, d.name, exclude_id=dest_id):
+                    raise BusinessRuleError(m.DESTINATION_NAME_TAKEN)
             if description is not None:
                 d.description = v.clean_text(description, "descripción", config.DESCRIPTION_MAX)
             if location is not None:
@@ -73,46 +79,44 @@ class DestinationService:
         return d
 
     def reactivate(self, destination_id: Raw) -> Destination:
-        return self.modify(destination_id, status=DestinationStatus.AVAILABLE)
+        """Restore a previously deactivated destination without changing its ID."""
+        self.session.require_role(Role.ADMIN)
+        dest_id = v.clean_int(destination_id, "id", 1, config.MAX_ID)
+        with self.db.transaction() as conn:
+            destination = self.repo.get_by_id(conn, dest_id, lock=True)
+            if destination is None:
+                raise NotFoundError(m.DESTINATION_NOT_FOUND)
+            if destination.status != DestinationStatus.INACTIVE:
+                raise BusinessRuleError(m.DESTINATION_NOT_INACTIVE)
+            destination.status = DestinationStatus.AVAILABLE
+            self.repo.update(conn, destination)
+        log.info("Destination reactivated: id=%s", dest_id)
+        return destination
 
-    def remove(self, destination_id: Raw) -> RemoveOutcome:
-        """Safe delete (RF-05): used by a package -> INACTIVE, otherwise really deleted.
+    def deactivate(self, destination_id: Raw) -> Destination:
+        """Deactivate a destination reversibly instead of deleting its row.
 
-        Old packages and bookings keep working because the row is never
-        removed while a package points to it (FK ON DELETE RESTRICT).
+        Existing package itineraries keep their destination reference, and an
+        administrator can restore the same record later.
         """
         self.session.require_role(Role.ADMIN)
         dest_id = v.clean_int(destination_id, "id", 1, config.MAX_ID)
-        outcome: Optional[RemoveOutcome]
         with self.db.transaction() as conn:
-            d = self.repo.get_by_id(conn, dest_id)
-            if d is None:
+            destination = self.repo.get_by_id(conn, dest_id, lock=True)
+            if destination is None:
                 raise NotFoundError(m.DESTINATION_NOT_FOUND)
-            if self.repo.is_used_in_packages(conn, dest_id):
-                self._retire(conn, d)
-                outcome = RemoveOutcome.RETIRED
-            else:
-                outcome = None
-        if outcome is None:
-            try:
-                with self.db.transaction() as conn:
-                    self.repo.delete(conn, dest_id)
-                outcome = RemoveOutcome.DELETED
-            except IntegrityViolation:
-                # A package was created at the same moment. The failed transaction was
-                # rolled back, so we retire the destination in a NEW transaction.
-                with self.db.transaction() as conn:
-                    d = self.repo.get_by_id(conn, dest_id)
-                    if d is None:
-                        raise NotFoundError(m.DESTINATION_NOT_FOUND) from None
-                    self._retire(conn, d)
-                outcome = RemoveOutcome.RETIRED
-        log.info("Destination %s: id=%s", outcome.value.lower(), dest_id)
-        return outcome
+            if destination.status == DestinationStatus.INACTIVE:
+                raise BusinessRuleError(m.DESTINATION_ALREADY_INACTIVE)
+            destination.deactivate()
+            self.repo.update(conn, destination)
+        log.info("Destination deactivated: id=%s", dest_id)
+        return destination
 
-    def _retire(self, conn: Connection, d: Destination) -> None:
-        d.retire()
-        self.repo.update(conn, d)
+    def list_inactive(self) -> List[Destination]:
+        """Admin-only list of destinations that can be reactivated."""
+        self.session.require_role(Role.ADMIN)
+        with self.db.transaction() as conn:
+            return self.repo.list_inactive(conn)
 
     def list_available(self) -> List[Destination]:
         """Public list: only AVAILABLE destinations."""
@@ -137,11 +141,9 @@ class PackageService:
         """Create a package; stops are (destination_id, stay_days) in visit order."""
         self.session.require_role(Role.ADMIN)
         pairs = v.validate_stops_input(stops)
-        if len({dest_id for dest_id, _ in pairs}) != len(pairs):
-            raise ValidationError(m.DUPLICATE_DESTINATION_IN_PACKAGE)
         slots = v.clean_int(total_slots, "cupos", 1, config.MAX_SLOTS_PER_PACKAGE)
         package = TourPackage(
-            name=v.clean_text(name, "nombre", config.NAME_MAX),
+            name=v.clean_name(name, "nombre", config.NAME_MAX),
             description=v.clean_text(description, "descripción", config.DESCRIPTION_MAX),
             start_date=v.clean_date(start_date, "fecha de inicio"),
             end_date=v.clean_date(end_date, "fecha de fin"),
@@ -150,8 +152,10 @@ class PackageService:
             status=PackageStatus.ACTIVE)
 
         with self.db.transaction() as conn:
+            if self.packages.name_exists(conn, package.name):
+                raise BusinessRuleError(m.PACKAGE_NAME_TAKEN)
             for dest_id, days in pairs:
-                destination = self.destinations.get_by_id(conn, dest_id)
+                destination = self.destinations.get_by_id(conn, dest_id, lock=True)
                 if destination is None:
                     raise NotFoundError(m.DESTINATION_NOT_FOUND)
                 if not destination.is_available:
@@ -202,9 +206,11 @@ class PackageService:
             raise ValidationError(m.PACKAGE_STATUS_INVALID)
         pid = v.clean_int(package_id, "paquete", 1, config.MAX_ID)
         with self.db.transaction() as conn:
-            package = self.packages.get_by_id(conn, pid)
+            package = self.packages.get_by_id(conn, pid, lock=True)
             if package is None:
                 raise NotFoundError(m.PACKAGE_NOT_FOUND)
+            if status == PackageStatus.ACTIVE and package.end_date < date.today():
+                raise BusinessRuleError(m.PACKAGE_FINISHED_CANNOT_PUBLISH)
             self.packages.set_status(conn, pid, status)
             package.status = status
         log.info("Package status changed: id=%s status=%s", pid, status.value)
@@ -215,6 +221,109 @@ class PackageService:
 
     def set_inactive(self, package_id: Raw) -> TourPackage:
         return self.change_status(package_id, PackageStatus.INACTIVE)
+
+    def has_bookings(self, package_id: Raw) -> bool:
+        """Admin-only helper for the edit form; includes cancelled history records."""
+        self.session.require_role(Role.ADMIN)
+        pid = v.clean_int(package_id, "paquete", 1, config.MAX_ID)
+        with self.db.transaction() as conn:
+            package = self.packages.get_by_id(conn, pid)
+            if package is None:
+                raise NotFoundError(m.PACKAGE_NOT_FOUND)
+            booking_count, _ = self.packages.booking_summary(conn, pid)
+        return booking_count > 0
+
+    def modify_package(self, package_id: Raw, name: Optional[object] = None,
+                       description: Optional[object] = None,
+                       start_date: Optional[object] = None,
+                       end_date: Optional[object] = None,
+                       total_slots: Optional[Raw] = None,
+                       stops: Optional[Sequence[Tuple[Raw, Raw]]] = None) -> TourPackage:
+        """Modify a package without rewriting facts stored in booking history.
+
+        If booking history exists, the package name, dates and itinerary are
+        frozen. Description and capacity can still be changed, but capacity
+        cannot fall below the number of confirmed people. A trip that has
+        already started cannot have its schedule or capacity modified.
+        """
+        self.session.require_role(Role.ADMIN)
+        pid = v.clean_int(package_id, "paquete", 1, config.MAX_ID)
+        cleaned_stops = v.validate_stops_input(stops) if stops is not None else None
+        cleaned_name = v.clean_name(name, "nombre", config.NAME_MAX) if name is not None else None
+        cleaned_description = (v.clean_text(description, "descripción", config.DESCRIPTION_MAX)
+                               if description is not None else None)
+        cleaned_start = v.clean_date(start_date, "fecha de salida") if start_date is not None else None
+        cleaned_end = v.clean_date(end_date, "fecha de regreso") if end_date is not None else None
+        cleaned_slots = (v.clean_int(total_slots, "cupos", 1, config.MAX_SLOTS_PER_PACKAGE)
+                         if total_slots is not None else None)
+
+        if all(value is None for value in
+               (cleaned_name, cleaned_description, cleaned_start, cleaned_end,
+                cleaned_slots, cleaned_stops)):
+            raise ValidationError(m.NOTHING_TO_CHANGE)
+
+        with self.db.transaction() as conn:
+            package = self.packages.get_by_id(conn, pid, lock=True)
+            if package is None:
+                raise NotFoundError(m.PACKAGE_NOT_FOUND)
+
+            booking_count, confirmed_people = self.packages.booking_summary(conn, pid)
+            has_history = booking_count > 0
+            changes_identity_or_schedule = any(value is not None for value in
+                                                (cleaned_name, cleaned_start, cleaned_end,
+                                                 cleaned_stops))
+            if has_history and changes_identity_or_schedule:
+                raise BusinessRuleError(m.PACKAGE_HAS_BOOKINGS)
+
+            if package.start_date <= date.today():
+                raise BusinessRuleError(m.PACKAGE_ALREADY_STARTED_EDIT)
+
+            if confirmed_people > package.total_slots:
+                raise BusinessRuleError(
+                    m.PACKAGE_CAPACITY_BELOW_BOOKED.format(people=confirmed_people))
+
+            # Keep capacity consistent with confirmed reservations if an older
+            # database contains a stale available_slots value.
+            expected_available = package.total_slots - confirmed_people
+            if package.available_slots != expected_available:
+                package.available_slots = expected_available
+
+            if cleaned_name is not None:
+                if self.packages.name_exists(conn, cleaned_name, exclude_id=pid):
+                    raise BusinessRuleError(m.PACKAGE_NAME_TAKEN)
+                package.name = cleaned_name
+            if cleaned_description is not None:
+                package.description = cleaned_description
+            if cleaned_start is not None:
+                package.start_date = cleaned_start
+            if cleaned_end is not None:
+                package.end_date = cleaned_end
+
+            replace_stops = cleaned_stops is not None
+            if replace_stops:
+                package.stops = []
+                for destination_id, days in cleaned_stops:
+                    destination = self.destinations.get_by_id(conn, destination_id, lock=True)
+                    if destination is None:
+                        raise NotFoundError(m.DESTINATION_NOT_FOUND)
+                    if not destination.is_available:
+                        raise BusinessRuleError(
+                            m.DESTINATION_NOT_AVAILABLE.format(name=destination.name))
+                    package.add_destination(destination, days)
+                package.total_price = package.calculate_cost()
+
+            if cleaned_slots is not None:
+                if cleaned_slots < confirmed_people:
+                    raise BusinessRuleError(
+                        m.PACKAGE_CAPACITY_BELOW_BOOKED.format(people=confirmed_people))
+                package.total_slots = cleaned_slots
+                package.available_slots = cleaned_slots - confirmed_people
+
+            v.validate_package(package)
+            self.packages.update(conn, package, replace_stops=replace_stops)
+
+        log.info("Package updated: id=%s", pid)
+        return package
 
     def check_availability(self, package_id: Raw, people: Raw) -> bool:
         pid = v.clean_int(package_id, "paquete", 1, config.MAX_ID)

@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_system import ADMIN_PASSWORD, GOOD_PASSWORD, BaseCase      # noqa: E402
 from travel_adventure import config                                    # noqa: E402
 from travel_adventure.config import Settings, _parse_env_line, load_settings  # noqa: E402
-from travel_adventure.models import DestinationStatus, RemoveOutcome  # noqa: E402
+from travel_adventure.models import DestinationStatus  # noqa: E402
 from travel_adventure.exceptions import (AccountLockedError, AuthenticationError, ConfigError,  # noqa: E402
                                          DatabaseError, IntegrityViolation, ValidationError)
 from travel_adventure.logging_setup import setup_logging               # noqa: E402
@@ -142,22 +142,23 @@ class DestinationFixTests(BaseCase):
     def test_admin_sees_inactive_and_can_reactivate(self):
         pkg = self.make_package()
         used = pkg.stops[0].destination_id
-        self.s.destinations.remove(used)
+        self.s.destinations.deactivate(used)
         self.assertNotIn(used, [d.destination_id for d in self.s.destinations.list_available()])
         every = {d.destination_id: d.status for d in self.s.destinations.list_all()}
         self.assertEqual(every[used], DestinationStatus.INACTIVE)
         self.s.destinations.reactivate(used)
         self.assertIn(used, [d.destination_id for d in self.s.destinations.list_available()])
 
-    def test_remove_race_really_retires_the_destination(self):
-        """A package appears between the check and the DELETE: the old code said
-        'INACTIVO' but rolled back, leaving the destination AVAILABLE."""
+    def test_removing_unused_destination_is_reversible_and_never_deletes_row(self):
         self.admin_login()
-        d = self.s.destinations.register("Lima", "Ciudad", "Perú", "30")
-        with mock.patch.object(self.s.destinations.repo, "delete", side_effect=IntegrityViolation("x")):
-            outcome = self.s.destinations.remove(d.destination_id)
-        self.assertEqual(outcome, RemoveOutcome.RETIRED)
-        self.assertEqual(self.s.destinations.get(d.destination_id).status, DestinationStatus.INACTIVE)
+        destination = self.s.destinations.register("Lima", "Ciudad", "Perú", "30")
+        deactivated = self.s.destinations.deactivate(destination.destination_id)
+        self.assertEqual(deactivated.status, DestinationStatus.INACTIVE)
+        self.assertEqual(self.s.destinations.get(destination.destination_id).status,
+                         DestinationStatus.INACTIVE)
+        self.s.destinations.reactivate(destination.destination_id)
+        self.assertEqual(self.s.destinations.get(destination.destination_id).status,
+                         DestinationStatus.AVAILABLE)
 
     def test_get_is_admin_only(self):
         from travel_adventure.exceptions import PermissionDeniedError
@@ -197,7 +198,9 @@ class AuthFixTests(BaseCase):
 class DatabaseFixTests(BaseCase):
     def test_commit_error_becomes_database_error(self):
         db = Database(self.settings)
-        conn_cls = type(db._open())
+        probe = db._open()
+        conn_cls = type(probe)
+        probe.close()
         with mock.patch.object(conn_cls, "commit", side_effect=DatabaseError("boom")):
             with self.assertRaises(DatabaseError), db.transaction() as conn:
                 conn.execute("SELECT 1")
@@ -243,14 +246,14 @@ class TerminalTests(BaseCase):
         self.assertEqual(text.count("Crear cuenta"), 1)
 
     def test_form_asks_again_only_the_bad_field(self):
-        text = self.run_app(["2", "Ana", "correo-malo", "ana@mail.com", "0"],
+        text = self.run_app(["2", "Ana", "correo-malo", "ana@mail.com", "0", "0"],
                             secrets=["Secret123", "Secret123"])
         self.assertEqual(text.count("formato válido"), 1)
         self.assertIn("Cuenta creada", text)
         self.s.auth.login("ana@mail.com", GOOD_PASSWORD)
 
     def test_password_typo_is_caught_by_confirmation(self):
-        text = self.run_app(["2", "Ana", "ana@mail.com", "0"],
+        text = self.run_app(["2", "Ana", "ana@mail.com", "0", "0"],
                             secrets=["Secret123", "Secret124", "Secret123", "Secret123"])
         self.assertIn("no coinciden", text)
         self.assertIn("Cuenta creada", text)

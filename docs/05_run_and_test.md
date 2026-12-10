@@ -29,7 +29,7 @@ Locked account (3 failed logins)? `python scripts/unlock_user.py`.
    ```sql
    CREATE DATABASE viajes_aventura CHARACTER SET utf8mb4;
    CREATE USER 'viajes_user'@'localhost' IDENTIFIED BY 'a_strong_password';
-   GRANT SELECT, INSERT, UPDATE, DELETE ON viajes_aventura.* TO 'viajes_user'@'localhost';
+   GRANT SELECT, INSERT, UPDATE ON viajes_aventura.* TO 'viajes_user'@'localhost';
    ```
 2. With a database administrator account, create the tables once:
    ```bash
@@ -45,16 +45,17 @@ Locked account (3 failed logins)? `python scripts/unlock_user.py`.
 python -m unittest discover -s tests -v
 ```
 
-The current test suite uses temporary SQLite files so local application data is not modified. It covers the previous system behavior and Push 2 additions: package status, migration, role restrictions, demo-seed idempotency and form cancellation. Run the command above to see the exact number of tests and their results for this version.
+The test suite uses temporary SQLite files so local application data is not modified. This version has 96 automated tests covering the base behavior and Push 2 additions: package status, migration, role restrictions, demo-seed idempotency, zero-key cancellation, destination ordering, reversible destination deactivation/reactivation and full booking navigation. Run the command above with the dependencies from `requirements.txt` installed to verify the version on your computer.
 
 | Group | What it proves |
 |---|---|
-| AuthTests (7) | bcrypt hash only, duplicate email, bad input, SQL injection text, same error message, lock after 3 + restart, counter reset |
-| PermissionTests (3) | no login, client vs admin work, admin cannot book |
-| DestinationTests (3) | CRUD and limits, real delete, soft delete keeps old packages |
-| PackageTests (4) | cost = sum of stops, 9 package rules, unknown / inactive destination, nothing saved on failure |
-| BookingTests (4) | the **3-slot scenario**, invalid people / ids, private history after restart, price does not change later |
-| IntegrityTests (3) | DB refuses bad rows, rollback, `RESTRICT` |
+| Authentication | bcrypt hash only, duplicate email, bad input, SQL injection text, same error message, lock after 3 + restart, counter reset |
+| Permissions | no login, client vs admin work, admin cannot book |
+| Destinations | CRUD and limits, reversible deactivation/reactivation, stable ID ordering |
+| Packages | cost = sum of stops, package rules, unknown / inactive destination, nothing saved on failure, derived status |
+| Bookings | the **3-slot scenario**, invalid people / IDs, private history after restart, price snapshot |
+| Terminal flows | zero-key cancellation, login/signup from package detail, authenticated client reservation, duplicate-email handling |
+| Integrity | DB refuses bad rows, rollback, foreign-key `RESTRICT` |
 
 The **3-slot scenario** (from the class slides): a package has 3 slots. Ana books 2 -> 1 left. Pedro asks for 2 -> refused. A 1-person request -> confirmed -> 0 left.
 

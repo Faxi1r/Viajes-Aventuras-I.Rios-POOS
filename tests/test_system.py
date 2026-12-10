@@ -17,7 +17,7 @@ from travel_adventure.exceptions import (AccountLockedError, AuthenticationError
                                          BusinessRuleError, NotFoundError,
                                          PermissionDeniedError, ValidationError)
 from travel_adventure.data.database import Database           # noqa: E402
-from travel_adventure.models import DestinationStatus, RemoveOutcome  # noqa: E402
+from travel_adventure.models import DestinationStatus  # noqa: E402
 import travel_adventure.security as passwords                      # noqa: E402
 
 passwords.BCRYPT_ROUNDS = 4          # tests only: bcrypt cost 4 instead of 12 (much faster)
@@ -159,16 +159,22 @@ class DestinationTests(BaseCase):
         with self.assertRaises(ValidationError):
             self.s.destinations.modify("abc", name="X")
 
-    def test_unused_destination_is_deleted(self):
+    def test_unused_destination_is_deactivated_and_can_be_reactivated(self):
         self.admin_login()
         d = self.s.destinations.register("Lima", "Ciudad", "Perú", "30")
-        self.assertEqual(self.s.destinations.remove(d.destination_id), RemoveOutcome.DELETED)
+        deactivated = self.s.destinations.deactivate(d.destination_id)
+        self.assertEqual(deactivated.status, DestinationStatus.INACTIVE)
         self.assertEqual(self.s.destinations.list_available(), [])
+        inactive = self.s.destinations.list_inactive()
+        self.assertEqual([item.destination_id for item in inactive], [d.destination_id])
+        self.s.destinations.reactivate(d.destination_id)
+        self.assertEqual([item.destination_id for item in self.s.destinations.list_available()],
+                         [d.destination_id])
 
     def test_used_destination_becomes_inactive_not_deleted(self):
         pkg = self.make_package()
         used_id = pkg.stops[0].destination_id
-        self.assertEqual(self.s.destinations.remove(used_id), RemoveOutcome.RETIRED)
+        self.assertEqual(self.s.destinations.deactivate(used_id).status, DestinationStatus.INACTIVE)
         names = [d.name for d in self.s.destinations.list_available()]
         self.assertNotIn("Santiago", names)
         reloaded = self.s.packages.list_bookable()[0]            # package still shows its stop

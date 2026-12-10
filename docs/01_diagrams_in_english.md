@@ -53,7 +53,7 @@ Actors: **User** (abstract), **Client** and **Admin** (both are Users).
 | UC-02 | Log in | User (anyone) | FR-02 |
 | UC-03 | Register destination | Admin | FR-03 |
 | UC-04 | Modify destination | Admin | FR-04 |
-| UC-05 | Delete destination | Admin | FR-05 |
+| UC-05 | Deactivate / reactivate destination | Admin | FR-05 |
 | UC-06 | List available destinations | User | FR-06 |
 | UC-07 | Create tour package | Admin | FR-07 |
 | UC-08 | Calculate total cost | (included by UC-07 and UC-10) | FR-08 |
@@ -143,9 +143,9 @@ classDiagram
 **Process 1 - Manage destinations (FR-03..FR-06)**
 1. Admin enters credentials.
 2. System checks the bcrypt hash and the ADMIN role. If wrong -> **Access Denied**.
-3. Admin picks create / list / edit / delete.
+3. Admin picks create / list / edit / deactivate / reactivate.
 4. System validates fields. If invalid -> error, go back to step 3.
-5. System runs the CRUD action on `destinations` and shows the result.
+5. System runs the selected action on `destinations` (including reversible deactivation/reactivation) and shows the result.
 
 **Process 2 - Manage tour packages (FR-07..FR-09)**
 1. Admin enters credentials. System checks hash + ADMIN role (else **Access Denied**).
@@ -173,7 +173,7 @@ See `03_database.md`. Five tables: `users`, `destinations`, `tour_packages`, `pa
 | UC-02 | FR-02 | P1, P2, P3 | AuthService, User | `AuthService.login` | users |
 | UC-03 | FR-03 | P1 | Admin, Destination | `DestinationService.register` | destinations |
 | UC-04 | FR-04 | P1 | Admin, Destination | `DestinationService.modify` | destinations |
-| UC-05 | FR-05 | P1 | Admin, Destination | `DestinationService.remove` | destinations, package_destinations |
+| UC-05 | FR-05 | P1 | Admin, Destination | `DestinationService.deactivate` / `reactivate` | destinations, package_destinations |
 | UC-06 | FR-06 | P1 | Destination | `DestinationService.list_available` | destinations |
 | UC-07 | FR-07 | P2 | Admin, TourPackage, PackageDestination | `PackageService.create_package` | tour_packages, package_destinations |
 | UC-08 | FR-08 | P2, P3 | TourPackage, Booking | `TourPackage.calculate_cost`, `Booking.calculate_total` | - |

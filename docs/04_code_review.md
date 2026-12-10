@@ -57,7 +57,7 @@ How to read this file: every item has an ID, what the rule is, **where it lives 
 | S-9 | Security events are logged: failed login, lock, access denied, user created. No passwords. | `logging.getLogger("travel_adventure.security")` | - |
 | S-10 | The password prompt uses `getpass` (not shown on screen). | `console.ask_secret` | - |
 
-> This file began as a review of the previous version. Push 2 updates the package-status behavior described in I-4 and the current database note in `03_database.md`.
+> This file began as a review of the previous version. Push 2 updates the package-status behavior described in I-4 and the destination deactivation behavior described in I-2 and D-2.
 
 ## 5. Persistence
 
@@ -73,7 +73,7 @@ How to read this file: every item has an ID, what the rule is, **where it lives 
 | ID | Rule | Test |
 |---|---|---|
 | I-1 | The database refuses bad rows **even if the app is skipped**: bad role, negative cost, end before start, more available than total slots, missing foreign key. | `test_database_rejects_bad_rows_directly` |
-| I-2 | A destination used by a package cannot be deleted (`RESTRICT`). The service sets it `INACTIVE` instead. | `test_foreign_key_restrict_on_destination`, `test_used_destination_becomes_inactive_not_deleted` |
+| I-2 | Destinations are deactivated instead of physically deleted in the application; the row remains available for reactivation and existing itineraries. | `test_unused_destination_is_deactivated_and_can_be_reactivated`, `test_used_destination_becomes_inactive_not_deleted` |
 | I-3 | **No overbooking.** Taking slots is one `UPDATE ... WHERE available_slots >= ?`. Two clients can never take the same last slot. | `test_three_slots_scenario` |
 | I-4 | When slots reach 0, the package stays administratively `ACTIVE` and its calculated status becomes `AGOTADO`. | `test_sold_out_does_not_unpublish_package` |
 | I-5 | Old data is not changed by new prices: package stops and bookings save their own cost. | `test_old_booking_keeps_price_when_destination_changes` |
@@ -86,7 +86,7 @@ Please read these. Some of them are good points to explain in the defense.
 | ID | What the diagrams say | Problem | Decision in the code |
 |---|---|---|---|
 | D-1 | Class `AuthService` has an attribute `failed_attempts`. | A counter inside a service object is lost when the program closes, and it is shared by all users. | Counter is the column `users.failed_attempts` (the DB diagram already has it). |
-| D-2 | `Destination.remove()` (UC-05 "delete") and DB note "RESTRICT ... status becomes INACTIVE". | "Delete" can mean two things. | Used by a package -> `INACTIVE`. Not used -> real delete. |
+| D-2 | UC-05 calls the operation "delete destination". | Physical deletion made reactivation impossible and could confuse the menu. | The application exposes `DestinationService.deactivate()`: every destination is retained as `INACTIVE` and can be reactivated. |
 | D-3 | `TourPackage.total_price` and `Booking.calculate_total(unit_price)`. | It is not written whether the package price is for the group or per person. | `tour_packages.total_price` = **price per person**. Booking total = price × people. |
 | D-4 | `PackageDestination.costo_asociado`. | The formula is not written. | `associated_cost = daily_cost × stay_days`. Package price = sum of stops. |
 | D-5 | DB note: "minimum 1 destination checked in DataValidator". | The week-1/2 slides say "al menos dos destinos". | **Changed to minimum 2** (`config.MIN_DESTINATIONS_PER_PACKAGE`). Update the DB note in the diagram. |
@@ -110,4 +110,4 @@ Please read these. Some of them are good points to explain in the defense.
 3. **No password change / reset.**
 4. **Lock by email**, so someone can lock another person's account by typing wrong passwords (a known trade-off of lock-out rules). A time-based unlock would fix it.
 5. **One database connection per action.** Fine for a console app. A real server would use a pool.
-6. **Not tested here:** the MySQL engine (no server available in the test environment). The automated suite was run with the installed bcrypt package against temporary SQLite databases. Run the tests on your own computer after `pip install -r requirements.txt`; with `DB_ENGINE=mysql` run the manual checks in `05_run_and_test.md`.
+6. **Not tested here:** the MySQL engine (no server available in the test environment). Run the automated suite on your computer after `pip install -r requirements.txt` so it uses the real bcrypt dependency; with `DB_ENGINE=mysql`, also run the manual checks in `05_run_and_test.md`.

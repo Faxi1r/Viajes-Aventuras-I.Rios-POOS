@@ -69,6 +69,11 @@ class Connection:
             self._integrity = (mc.IntegrityError,)
             self._errors = (mc.Error,)
 
+    @property
+    def engine(self) -> str:
+        """Database engine name for small portable repository decisions."""
+        return self._engine
+
     def execute(self, sql: str, params: Sequence[Any] = ()) -> Result:
         if self._engine == "mysql":
             if "%" in sql:                     # a literal % would break the placeholder swap

@@ -21,9 +21,10 @@ class BookingService:
                  packages: PackageRepository, session: Session):
         self.db, self.bookings, self.packages, self.session = db, bookings, packages, session
 
-    def _bookable(self, conn: Connection, pid: int, count: int) -> TourPackage:
+    def _bookable(self, conn: Connection, pid: int, count: int,
+                  lock: bool = False) -> TourPackage:
         """The booking rules, in one place (used by `quote` and by `make_booking`)."""
-        package = self.packages.get_by_id(conn, pid)
+        package = self.packages.get_by_id(conn, pid, lock=lock)
         if package is None:
             raise NotFoundError(m.PACKAGE_NOT_FOUND)
         if package.status != PackageStatus.ACTIVE:
@@ -54,7 +55,7 @@ class BookingService:
         count = v.clean_int(people, "personas", 1, config.MAX_PEOPLE_PER_BOOKING)
 
         with self.db.transaction() as conn:
-            package = self._bookable(conn, pid, count)
+            package = self._bookable(conn, pid, count, lock=True)
 
             # Real protection against two clients booking the last slots together.
             if not self.packages.take_slots(conn, pid, count, date.today()):
