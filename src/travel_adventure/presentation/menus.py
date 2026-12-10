@@ -1,13 +1,7 @@
-"""Text menus. Reads input, shows results, no business rules (services own them).
+"""Role-based menus and terminal workflows for Viajes Aventura.
 
-Error policy (the part the teacher checks):
-  * AppError            -> friendly message, the menu continues (also at the menu prompt itself);
-  * Ctrl+C in a form    -> "Acción cancelada", back to the menu;
-  * Ctrl+C / Ctrl+D in a menu, or closed stdin -> leave the program cleanly;
-  * any other Exception -> written to the log with traceback, generic message on screen.
-
-Forms ask again only the field that failed. The SERVICES validate everything
-again: the checks here are for comfort, not for security.
+The presentation layer only coordinates input and service calls. Permissions,
+validation and persistence remain in the service/repository layers.
 """
 import logging
 from datetime import date
@@ -16,18 +10,17 @@ from typing import Callable, List, Optional, Tuple
 
 from .. import config, messages as m
 from ..app import Services
-from ..models import RemoveOutcome, Role
-from ..exceptions import AppError, ValidationError
+from ..exceptions import AppError, FormCancelled, ValidationError
+from ..models import PackageStatus, RemoveOutcome, Role
 from .. import validators as v
 from . import console as ui
 
 log = logging.getLogger("travel_adventure.ui")
 
 Action = Callable[[], None]
-Options = List[Tuple[str, Action]]          # (label, handler) in display order
+Options = List[Tuple[str, Action]]
 
 
-# ---- field cleaners (comfort checks; services re-check) -----------------------------
 def _text(field: str, max_len: int) -> Callable[[str], str]:
     return lambda raw: v.clean_text(raw, field, max_len)
 
@@ -48,27 +41,26 @@ class ConsoleApp:
     def __init__(self, services: Services) -> None:
         self.s = services
 
-    # ---- main loop ----
+    # ---- main loop ---------------------------------------------------------
     def run(self) -> None:
         ui.banner()
         try:
             while self._step():
                 pass
-        except (EOFError, KeyboardInterrupt):        # Ctrl+D / Ctrl+C / closed stdin
+        except (EOFError, KeyboardInterrupt):
             print()
         ui.info(m.BYE)
 
     def _step(self) -> bool:
-        """Show one menu and run one action. False = leave the program."""
         user = self.s.session.user
-        who = ""
         if user is None:
-            heading, exit_label, options = "Menú", "Salir", self._guest_options()
+            heading, exit_label, options = "Menú principal", "Salir", self._guest_options()
+        elif user.role == Role.ADMIN:
+            heading, exit_label, options = "Panel de administración", "Cerrar sesión", self._admin_options()
         else:
-            heading, exit_label = "Menú", "Cerrar sesión"
-            options = self._admin_options() if user.role == Role.ADMIN else self._client_options()
-            who = f"{user.name} · {'administrador' if user.role == Role.ADMIN else 'cliente'}"
+            heading, exit_label, options = "Panel de cliente", "Cerrar sesión", self._client_options()
 
+        who = "" if user is None else f"{user.name} | {user.role.value.lower()}"
         ui.menu(heading, [label for label, _ in options], exit_label, who)
         action = self._pick(options)
         if action is not None:
@@ -82,11 +74,14 @@ class ConsoleApp:
 
     @staticmethod
     def _pick(options: Options) -> Optional[Action]:
-        """Ask until the option is valid. None = option 0 (exit / log out)."""
+        """Read a menu choice. Option 0 returns; :volver is explained and ignored."""
         while True:
             try:
                 choice = ui.ask("Opción")
-            except ValidationError as exc:            # e.g. a huge paste: say so and ask again
+            except FormCancelled:
+                ui.info(m.MENU_CANCEL_HINT)
+                continue
+            except ValidationError as exc:
                 ui.error(str(exc))
                 continue
             if choice == "0":
@@ -97,132 +92,234 @@ class ConsoleApp:
 
     @staticmethod
     def _safe(action: Action) -> None:
-        """Run one action. Known errors -> friendly text. Unknown -> log it."""
+        """Keep expected errors readable and log unexpected failures."""
         try:
             action()
+        except FormCancelled:
+            ui.info(m.CANCELLED)
         except AppError as exc:
             ui.error(str(exc))
         except KeyboardInterrupt:
             print()
             ui.info(m.CANCELLED)
-        except Exception:                            # last safety net: no traceback on screen
+        except Exception:
             log.exception("Unexpected error")
             ui.error(m.UNEXPECTED_ERROR)
 
-    # ---- menus ----
+    def _submenu(self, heading: str, options: Options) -> None:
+        while True:
+            ui.menu(heading, [label for label, _ in options], "Volver")
+            action = self._pick(options)
+            if action is None:
+                return
+            self._safe(action)
+
+    # ---- menu definitions --------------------------------------------------
     def _guest_options(self) -> Options:
-        return [("Registrarse", self.sign_up),
-                ("Iniciar sesión", self.log_in),
-                ("Ver destinos", self.list_destinations),
-                ("Ver paquetes", self.list_packages)]
+        return [
+            ("Explorar paquetes turísticos", self.explore_packages),
+            ("Crear cuenta", self.sign_up),
+            ("Iniciar sesión", self.log_in),
+        ]
 
     def _client_options(self) -> Options:
-        return [("Ver destinos", self.list_destinations),
-                ("Ver paquetes y cupos", self.list_packages),
-                ("Reservar un paquete", self.book_package),
-                ("Mis reservas", self.history)]
+        return [
+            ("Explorar paquetes y reservar", self.explore_packages),
+            ("Consultar mis reservas", self.history),
+        ]
 
     def _admin_options(self) -> Options:
-        return [("Registrar destino", self.add_destination),
-                ("Modificar destino", self.edit_destination),
-                ("Retirar o eliminar destino", self.remove_destination),
-                ("Reactivar destino", self.reactivate_destination),
-                ("Listar todos los destinos", self.list_all_destinations),
-                ("Crear paquete", self.create_package),
-                ("Ver paquetes", self.list_packages)]
+        return [
+            ("Gestionar destinos", self.manage_destinations),
+            ("Gestionar paquetes", self.manage_packages),
+            ("Consultar reservas", self.admin_bookings),
+        ]
 
-    # ---- guest actions ----
+    # ---- visitor / client workflows ---------------------------------------
     def sign_up(self) -> None:
         ui.title("Crear cuenta")
+        ui.form_hint()
         name = ui.ask_valid("Nombre", _text("nombre", config.NAME_MAX))
-        email = ui.ask_valid("Correo", v.clean_email)
+        email = self._ask_unused_email()
         password = ui.new_password(v.check_password_strength)
         self.s.auth.register_user(name, email, password)
         ui.ok(m.ACCOUNT_CREATED)
 
+    def _ask_unused_email(self) -> str:
+        for _ in range(ui.MAX_RETRIES):
+            email = ui.ask_valid("Correo electrónico", v.clean_email)
+            if not self.s.auth.email_exists(email):
+                return email
+            ui.error(m.EMAIL_TAKEN)
+        raise ValidationError(m.TOO_MANY_RETRIES)
+
     def log_in(self) -> None:
         ui.title("Iniciar sesión")
-        email = ui.ask("Correo")                      # raw on purpose: no hints about what is valid
+        ui.form_hint()
+        email = ui.ask("Correo electrónico")
         password = ui.ask_secret("Contraseña")
         user = self.s.auth.login(email, password)
         ui.ok(m.WELCOME.format(name=user.name))
 
-    def list_destinations(self) -> None:
-        ui.title("Destinos")
-        ui.show_destinations(self.s.destinations.list_available())
+    def explore_packages(self) -> None:
+        """Visitors and clients use one catalogue; itinerary is part of each package."""
+        packages = self.s.packages.list_public()
+        ui.title("Paquetes turísticos")
+        ui.show_packages(packages)
+        if not packages:
+            return
 
-    def list_packages(self) -> None:
-        ui.title("Paquetes")
-        ui.show_packages(self.s.packages.list_bookable())
+        ui.form_hint()
+        package_id = ui.ask_valid("Ingrese el ID del paquete para ver sus detalles", _ID)
+        package = self.s.packages.get_public(package_id)
+        ui.show_package_detail(package)
 
-    # ---- admin actions ----
+        user = self.s.session.user
+        if user is None:
+            if package.can_book():
+                ui.info("Para reservar este paquete, inicia sesión o crea una cuenta.")
+            return
+        if user.role != Role.CLIENT:
+            return
+        if not package.can_book():
+            ui.info("Este paquete no admite nuevas reservas en este momento.")
+            return
+        if ui.confirm("¿Deseas continuar con la reserva?"):
+            self._create_booking(package.package_id)
+        else:
+            ui.info(m.CANCELLED)
+
+    def _create_booking(self, package_id: int) -> None:
+        ui.title("Nueva reserva")
+        ui.form_hint()
+        people = ui.ask_valid("Cantidad de personas",
+                              _int("personas", 1, config.MAX_PEOPLE_PER_BOOKING))
+        total = self.s.bookings.quote(package_id, people)
+        if not ui.confirm(f"Total a pagar: {ui.money(total)}. ¿Confirmar reserva?"):
+            ui.info(m.CANCELLED)
+            return
+        booking = self.s.bookings.make_booking(package_id, people)
+        ui.ok(m.BOOKING_SAVED.format(id=booking.booking_id, total=ui.money(booking.total_price)))
+
+    def history(self) -> None:
+        ui.title("Mis reservas")
+        ui.show_bookings(self.s.bookings.get_booking_history())
+
+    # ---- administrator menus ----------------------------------------------
+    def manage_destinations(self) -> None:
+        options = [
+            ("Registrar destino", self.add_destination),
+            ("Consultar destinos", self.list_all_destinations),
+            ("Modificar destino", self.edit_destination),
+            ("Retirar o eliminar destino", self.remove_destination),
+            ("Reactivar destino", self.reactivate_destination),
+        ]
+        self._submenu("Gestión de destinos", options)
+
+    def manage_packages(self) -> None:
+        options = [
+            ("Crear paquete", self.create_package),
+            ("Consultar todos los paquetes", self.list_all_packages),
+            ("Publicar o retirar paquete", self.change_package_status),
+        ]
+        self._submenu("Gestión de paquetes", options)
+
     def list_all_destinations(self) -> None:
-        ui.title("Todos los destinos")
+        ui.title("Destinos registrados")
         ui.show_destinations(self.s.destinations.list_all(), with_status=True)
 
     def add_destination(self) -> None:
         ui.title("Registrar destino")
-        d = self.s.destinations.register(
+        ui.form_hint()
+        destination = self.s.destinations.register(
             ui.ask_valid("Nombre", _text("nombre", config.NAME_MAX)),
             ui.ask_valid("Descripción", _text("descripción", config.DESCRIPTION_MAX)),
             ui.ask_valid("Ubicación", _text("ubicación", config.LOCATION_MAX)),
             ui.ask_valid("Costo diario", _cost))
-        ui.ok(m.DESTINATION_SAVED.format(id=d.destination_id))
+        ui.ok(m.DESTINATION_SAVED.format(id=destination.destination_id))
 
     def edit_destination(self) -> None:
         ui.title("Modificar destino")
         ui.show_destinations(self.s.destinations.list_all(), with_status=True)
-        dest_id = ui.ask_valid("Id del destino", _ID)
-        current = self.s.destinations.get(dest_id)
-        ui.info("Enter vacío = mantener el valor actual.")
+        ui.form_hint()
+        destination_id = ui.ask_valid("ID del destino", _ID)
+        current = self.s.destinations.get(destination_id)
+        ui.info("Deja el campo vacío para conservar su valor actual.")
         name = ui.ask_optional(f"Nombre ({ui.safe(current.name)})", _text("nombre", config.NAME_MAX))
-        description = ui.ask_optional("Descripción (nueva)",
-                                      _text("descripción", config.DESCRIPTION_MAX))
+        description = ui.ask_optional("Descripción", _text("descripción", config.DESCRIPTION_MAX))
         location = ui.ask_optional(f"Ubicación ({ui.safe(current.location)})",
                                    _text("ubicación", config.LOCATION_MAX))
         cost = ui.ask_optional(f"Costo diario ({current.daily_cost})", _cost)
-        if name is None and description is None and location is None and cost is None:
+        if all(value is None for value in (name, description, location, cost)):
             ui.info(m.NOTHING_TO_CHANGE)
             return
-        self.s.destinations.modify(dest_id, name=name, description=description,
+        self.s.destinations.modify(destination_id, name=name, description=description,
                                    location=location, daily_cost=cost)
         ui.ok(m.DESTINATION_UPDATED)
 
     def remove_destination(self) -> None:
         ui.title("Retirar o eliminar destino")
         ui.show_destinations(self.s.destinations.list_all(), with_status=True)
-        dest_id = ui.ask_valid("Id del destino", _ID)
-        target = self.s.destinations.get(dest_id)
-        if not ui.confirm(f"¿Retirar o eliminar '{ui.safe(target.name)}'?"):
+        ui.form_hint()
+        destination_id = ui.ask_valid("ID del destino", _ID)
+        target = self.s.destinations.get(destination_id)
+        if not ui.confirm(f"¿Retirar o eliminar '{ui.safe(target.name)}'? "):
             ui.info(m.CANCELLED)
             return
-        outcome = self.s.destinations.remove(dest_id)
+        outcome = self.s.destinations.remove(destination_id)
         ui.ok(m.DESTINATION_RETIRED if outcome == RemoveOutcome.RETIRED else m.DESTINATION_DELETED)
 
     def reactivate_destination(self) -> None:
         ui.title("Reactivar destino")
         ui.show_destinations(self.s.destinations.list_all(), with_status=True)
-        self.s.destinations.reactivate(ui.ask_valid("Id del destino", _ID))
+        ui.form_hint()
+        destination_id = ui.ask_valid("ID del destino", _ID)
+        self.s.destinations.reactivate(destination_id)
         ui.ok(m.DESTINATION_REACTIVATED)
 
     def create_package(self) -> None:
-        ui.title("Crear paquete")
+        ui.title("Crear paquete turístico")
         ui.show_destinations(self.s.destinations.list_available())
-        print()
+        ui.form_hint()
         name = ui.ask_valid("Nombre del paquete", _text("nombre", config.NAME_MAX))
         description = ui.ask_valid("Descripción", _text("descripción", config.DESCRIPTION_MAX))
         start = ui.ask_valid("Fecha de salida (AAAA-MM-DD)", self._start_date)
         end = ui.ask_valid("Fecha de regreso (AAAA-MM-DD)", lambda raw: self._end_date(raw, start))
-        slots = ui.ask_valid("Cupos", _int("cupos", 1, config.MAX_SLOTS_PER_PACKAGE))
+        slots = ui.ask_valid("Cantidad de cupos", _int("cupos", 1, config.MAX_SLOTS_PER_PACKAGE))
         stops = self._ask_stops()
-        p = self.s.packages.create_package(name, description, start, end, slots, stops)
-        ui.ok(m.PACKAGE_SAVED.format(id=p.package_id, price=ui.money(p.total_price)))
+        package = self.s.packages.create_package(name, description, start, end, slots, stops)
+        ui.ok(m.PACKAGE_SAVED.format(id=package.package_id, price=ui.money(package.total_price)))
+
+    def list_all_packages(self) -> None:
+        ui.title("Todos los paquetes")
+        ui.show_packages(self.s.packages.list_all(), admin=True)
+
+    def change_package_status(self) -> None:
+        ui.title("Estado administrativo de paquetes")
+        packages = self.s.packages.list_all()
+        ui.show_packages(packages, admin=True)
+        if not packages:
+            return
+        ui.form_hint()
+        package_id = ui.ask_valid("ID del paquete", _ID)
+        package = self.s.packages.get(package_id)
+        new_status = PackageStatus.INACTIVE if package.status == PackageStatus.ACTIVE else PackageStatus.ACTIVE
+        verb = "retirar" if new_status == PackageStatus.INACTIVE else "publicar"
+        if not ui.confirm(f"¿Deseas {verb} '{ui.safe(package.name)}'? "):
+            ui.info(m.CANCELLED)
+            return
+        updated = self.s.packages.change_status(package_id, new_status)
+        ui.ok(m.PACKAGE_SAVED_STATUS.format(status=updated.status.value))
+
+    def admin_bookings(self) -> None:
+        ui.title("Reservas registradas")
+        ui.show_admin_bookings(self.s.bookings.list_all())
 
     @staticmethod
     def _start_date(raw: str) -> date:
         day = v.clean_date(raw, "fecha de salida")
-        if day < date.today():
-            raise ValidationError(m.DATE_PAST)
+        if day <= date.today():
+            raise ValidationError(m.DATE_NOT_FUTURE)
         return day
 
     @staticmethod
@@ -234,39 +331,18 @@ class ConsoleApp:
 
     @staticmethod
     def _ask_stops() -> List[Tuple[int, int]]:
-        """One destination per question, in visit order. Blank id = done."""
         stops: List[Tuple[int, int]] = []
-        ui.info("Destinos en orden de visita. Enter vacío para terminar.")
+        ui.info("Agrega los destinos en orden de visita. Deja vacío para terminar.")
         while len(stops) < config.MAX_DESTINATIONS_PER_PACKAGE:
-            dest_id = ui.ask_optional(f"Destino {len(stops) + 1} (id)", _ID)
-            if dest_id is None:
+            destination_id = ui.ask_optional(f"ID del destino {len(stops) + 1}", _ID)
+            if destination_id is None:
                 if len(stops) >= config.MIN_DESTINATIONS_PER_PACKAGE:
                     break
                 ui.error(m.NEED_MIN_DESTINATIONS.format(min=config.MIN_DESTINATIONS_PER_PACKAGE))
                 continue
-            if dest_id in {chosen for chosen, _ in stops}:
+            if destination_id in {selected for selected, _ in stops}:
                 ui.error(m.DUPLICATE_DESTINATION_IN_PACKAGE)
                 continue
-            days = ui.ask_valid("  Días de estadía", _int("días de estadía", 1, config.MAX_STAY_DAYS))
-            stops.append((dest_id, days))
+            days = ui.ask_valid("Días de estadía", _int("días", 1, config.MAX_STAY_DAYS))
+            stops.append((destination_id, days))
         return stops
-
-    # ---- client actions ----
-    def book_package(self) -> None:
-        ui.title("Reservar")
-        packages = self.s.packages.list_bookable()
-        ui.show_packages(packages)
-        if not packages:
-            return
-        package_id = ui.ask_valid("Id del paquete", _ID)
-        people = ui.ask_valid("Personas", _int("personas", 1, config.MAX_PEOPLE_PER_BOOKING))
-        total = self.s.bookings.quote(package_id, people)   # the service owns the price rule
-        if not ui.confirm(f"Total {ui.money(total)} por {people} persona{'s' if people != 1 else ''}. ¿Confirmar?"):
-            ui.info(m.CANCELLED)
-            return
-        b = self.s.bookings.make_booking(package_id, people)
-        ui.ok(m.BOOKING_SAVED.format(id=b.booking_id, total=ui.money(b.total_price)))
-
-    def history(self) -> None:
-        ui.title("Mis reservas")
-        ui.show_bookings(self.s.bookings.get_booking_history())

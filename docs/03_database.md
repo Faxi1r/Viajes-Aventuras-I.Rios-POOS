@@ -19,9 +19,19 @@ users 1 ──< bookings >── 1 tour_packages 1 ──< package_destinations 
 
 **destinations** - `destination_id` PK, `name`, `description`, `location` (≤150), `daily_cost` (>0), `status` (`AVAILABLE`/`INACTIVE`).
 
-**tour_packages** - `package_id` PK, `name`, `description`, `start_date`, `end_date` (> start), `total_slots` (>0), `available_slots` (0..total), `total_price` (**price per person**), `is_available` (0/1).
+**tour_packages** - `package_id` PK, `name`, `description`, `start_date`, `end_date` (> start), `total_slots` (>0), `available_slots` (0..total), `total_price` (**price per person**), `status` (`ACTIVE`/`INACTIVE`).
 
-**package_destinations** - PK (`package_id`, `destination_id`), `stay_days` (>0), `associated_cost` (≥0).
+The administrative status is stored. The operational status is calculated in `TourPackage.display_status()` and is not duplicated in the database:
+
+| Calculated status | Rule |
+|---|---|
+| `INACTIVE` | Administrative status is `INACTIVE`. |
+| `FINALIZADO` | `end_date` is before today. |
+| `EN CURSO` | Today is between `start_date` and `end_date`, inclusive. |
+| `AGOTADO` | The trip has not started and `available_slots` is 0. |
+| `DISPONIBLE` | Active, departure is in the future and seats remain. |
+
+**package_destinations** - PK (`package_id`, `destination_id`), `stop_order` (>0 and unique within a package), `stay_days` (>0), `associated_cost` (≥0).
 
 **bookings** - `booking_id` PK, `user_id` FK, `package_id` FK, `booking_date`, `people_count` (>0), `total_price` (>0), `status` (`CONFIRMED`/`CANCELLED`).
 
@@ -31,7 +41,7 @@ users 1 ──< bookings >── 1 tour_packages 1 ──< package_destinations 
 |---|---|---|
 | Foreign keys | `PRAGMA foreign_keys = ON` (the app does it on every connection) | InnoDB (always on) |
 | Text | `TEXT` | `VARCHAR(n)` (a `UNIQUE` text column needs a length in MySQL) |
-| Money | `REAL` (as in the diagram) | `DECIMAL(10,2)` / `DECIMAL(12,2)` |
+| Money | `REAL` (converted to `Decimal` in Python) | `DECIMAL(10,2)` / `DECIMAL(12,2)` |
 | Dates | `TEXT` `YYYY-MM-DD` | `DATE` / `DATETIME` |
 | Booleans | `INTEGER` 0/1 | `TINYINT(1)` |
 | CHECK | always | needs **MySQL 8.0.16+** (older versions ignore CHECK silently) |
@@ -43,6 +53,10 @@ The app converts everything to `Decimal`, `date` and `datetime` when it reads (`
 1. **Safe delete (FR-05).** If a destination is in any package, "delete" only sets `status = 'INACTIVE'`. Old packages and bookings keep working. If it is not used, it is really deleted.
 2. **Price snapshot.** `package_destinations.associated_cost` saves `daily_cost × stay_days` when the package is created. Later price changes in `destinations` do not change old packages. A booking saves its own `total_price` too.
 
+## Migration from the previous package flag
+
+When `DB_AUTO_CREATE=true`, `Database.init_schema()` adds `tour_packages.status` to an existing database if that column is missing. Previous rows are kept and receive `ACTIVE`; a package with `available_slots = 0` is displayed as `AGOTADO`. The legacy `is_available` column may remain in an existing table, but the application no longer reads or writes it. With `DB_AUTO_CREATE=false`, the administrator must apply the schema migration manually before starting the application.
+
 ## Small additions to the diagram
 
 These do not change the design. They only add safety. They are marked **(added)**.
@@ -53,6 +67,6 @@ These do not change the design. They only add safety. They are marked **(added)*
 - Indexes on `bookings(user_id)`, `bookings(package_id)`, `package_destinations(destination_id)` **(added)**.
 
 
-## Update (review): `package_destinations.stop_order`
+## Documentation follow-up
 
-Visit order of the stops inside a package (1, 2, 3...). `UNIQUE (package_id, stop_order)` stops two stops from sharing a position. The model in `docs/diagrams_en/04_physical_db_model_en.drawio` must be updated to show it.
+The editable physical database and class diagrams still represent the previous model and must be updated after the code changes are frozen. In particular, replace `tour_packages.is_available` with `tour_packages.status` in the model, and show the calculated operational status as a domain rule rather than another stored database column. The existing `package_destinations.stop_order` field should also remain visible in the physical diagram.

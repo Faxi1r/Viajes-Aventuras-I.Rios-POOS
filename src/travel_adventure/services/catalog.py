@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import List, Optional, Sequence, Tuple
 
 from .. import config, messages as m
-from ..models import Destination, DestinationStatus, RemoveOutcome, Role, TourPackage
+from ..models import (Destination, DestinationStatus, PackageStatus, RemoveOutcome, Role, TourPackage)
 from ..exceptions import (BusinessRuleError, IntegrityViolation, NotFoundError, ValidationError)
 from ..data.database import Connection, Database
 from ..repositories import DestinationRepository, PackageRepository
@@ -134,7 +134,7 @@ class PackageService:
     def create_package(self, name: object, description: object, start_date: object,
                        end_date: object, total_slots: Raw,
                        stops: Sequence[Tuple[Raw, Raw]]) -> TourPackage:
-        """`stops` = [(destination_id, stay_days), ...] IN VISIT ORDER (first = visited first)."""
+        """Create a package; stops are (destination_id, stay_days) in visit order."""
         self.session.require_role(Role.ADMIN)
         pairs = v.validate_stops_input(stops)
         if len({dest_id for dest_id, _ in pairs}) != len(pairs):
@@ -146,7 +146,8 @@ class PackageService:
             start_date=v.clean_date(start_date, "fecha de inicio"),
             end_date=v.clean_date(end_date, "fecha de fin"),
             total_slots=slots,
-            available_slots=slots)
+            available_slots=slots,
+            status=PackageStatus.ACTIVE)
 
         with self.db.transaction() as conn:
             for dest_id, days in pairs:
@@ -156,16 +157,64 @@ class PackageService:
                 if not destination.is_available:
                     raise BusinessRuleError(m.DESTINATION_NOT_AVAILABLE.format(name=destination.name))
                 package.add_destination(destination, days)
-            package.total_price = package.calculate_cost()      # FR-08
-            v.validate_package(package)                          # dates, slots, stops, price
+            package.total_price = package.calculate_cost()
+            v.validate_package(package)
             package.package_id = self.packages.add(conn, package)
         log.info("Package created: id=%s price=%s", package.package_id, package.total_price)
         return package
 
+    def list_public(self) -> List[TourPackage]:
+        """Visitor/client catalogue: active trips that have not finished."""
+        with self.db.transaction() as conn:
+            return self.packages.list_public(conn, date.today())
+
     def list_bookable(self) -> List[TourPackage]:
-        """UC-09: packages that are open and still have slots."""
+        """Compatibility/use-case query for packages that can currently be reserved."""
         with self.db.transaction() as conn:
             return self.packages.list_bookable(conn, date.today())
+
+    def list_all(self) -> List[TourPackage]:
+        """Administrator-only view including inactive, sold-out and finished packages."""
+        self.session.require_role(Role.ADMIN)
+        with self.db.transaction() as conn:
+            return self.packages.list_all(conn)
+
+    def get_public(self, package_id: Raw) -> TourPackage:
+        pid = v.clean_int(package_id, "paquete", 1, config.MAX_ID)
+        with self.db.transaction() as conn:
+            package = self.packages.get_by_id(conn, pid)
+        if package is None or not package.is_active or package.end_date < date.today():
+            raise NotFoundError(m.PACKAGE_NOT_FOUND)
+        return package
+
+    def get(self, package_id: Raw) -> TourPackage:
+        self.session.require_role(Role.ADMIN)
+        pid = v.clean_int(package_id, "paquete", 1, config.MAX_ID)
+        with self.db.transaction() as conn:
+            package = self.packages.get_by_id(conn, pid)
+        if package is None:
+            raise NotFoundError(m.PACKAGE_NOT_FOUND)
+        return package
+
+    def change_status(self, package_id: Raw, status: PackageStatus) -> TourPackage:
+        self.session.require_role(Role.ADMIN)
+        if not isinstance(status, PackageStatus):
+            raise ValidationError(m.PACKAGE_STATUS_INVALID)
+        pid = v.clean_int(package_id, "paquete", 1, config.MAX_ID)
+        with self.db.transaction() as conn:
+            package = self.packages.get_by_id(conn, pid)
+            if package is None:
+                raise NotFoundError(m.PACKAGE_NOT_FOUND)
+            self.packages.set_status(conn, pid, status)
+            package.status = status
+        log.info("Package status changed: id=%s status=%s", pid, status.value)
+        return package
+
+    def set_active(self, package_id: Raw) -> TourPackage:
+        return self.change_status(package_id, PackageStatus.ACTIVE)
+
+    def set_inactive(self, package_id: Raw) -> TourPackage:
+        return self.change_status(package_id, PackageStatus.INACTIVE)
 
     def check_availability(self, package_id: Raw, people: Raw) -> bool:
         pid = v.clean_int(package_id, "paquete", 1, config.MAX_ID)

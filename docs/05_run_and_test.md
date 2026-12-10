@@ -12,6 +12,7 @@ cp .env.example .env               # Windows: copy .env.example .env
 ## Start with SQLite (default, nothing else to install)
 
 ```bash
+python scripts/seed_demo.py        # optional demo catalogue; safe to run again
 python scripts/create_admin.py     # first admin (hidden password, 12+ characters)
 python main.py
 ```
@@ -20,21 +21,23 @@ Password rules: clients 8+ characters, admins 12+; both need an uppercase letter
 
 Locked account (3 failed logins)? `python scripts/unlock_user.py`.
 
-**Upgrading from an older version:** the table `package_destinations` has a new column (`stop_order`). In development, delete `data/*.db` (or `DROP` the tables in MySQL) and start again; the app tells you if the schema is old.
+**Upgrading from the Push 1 version:** when `DB_AUTO_CREATE=true`, the application adds `tour_packages.status` to an existing database without removing packages or bookings. Old rows become `ACTIVE`; packages with no remaining seats are displayed as `AGOTADO`. With `DB_AUTO_CREATE=false`, apply the corresponding SQL migration using a database administrator before starting the application.
 
 ## Start with MySQL (8.0.16 or newer)
 
-1. Create the database and a user:
+1. Create the database and an application user:
    ```sql
    CREATE DATABASE viajes_aventura CHARACTER SET utf8mb4;
    CREATE USER 'viajes_user'@'localhost' IDENTIFIED BY 'a_strong_password';
-   -- Least privilege: create the tables ONCE with an admin account, then give the app only data rights.
-   --   mysql -u root -p viajes_aventura < sql/schema_mysql.sql
    GRANT SELECT, INSERT, UPDATE, DELETE ON viajes_aventura.* TO 'viajes_user'@'localhost';
    ```
-   Then set `DB_AUTO_CREATE=false` in `.env` so the app never runs `CREATE TABLE`.
-2. In `.env`: `DB_ENGINE=mysql` and the `MYSQL_*` values.
-3. Run `python scripts/create_admin.py` and `python main.py`. Tables are created on first start.
+2. With a database administrator account, create the tables once:
+   ```bash
+   mysql -u root -p viajes_aventura < sql/schema_mysql.sql
+   ```
+   When upgrading an existing Push 1 database, also apply `sql/migrate_push1_to_push2_mysql.sql` once. Do not apply it if the `status` column already exists.
+3. In `.env`, set `DB_ENGINE=mysql`, the `MYSQL_*` values and `DB_AUTO_CREATE=false`. This lets the application user operate on data without schema privileges.
+4. Run `python scripts/seed_demo.py` (optional), `python scripts/create_admin.py` and `python main.py`.
 
 ## Automatic tests
 
@@ -42,7 +45,7 @@ Locked account (3 failed logins)? `python scripts/unlock_user.py`.
 python -m unittest discover -s tests -v
 ```
 
-The current test suite uses temporary SQLite files so local application data is not modified. Run the command above to see the exact number of tests and their results for this version.
+The current test suite uses temporary SQLite files so local application data is not modified. It covers the previous system behavior and Push 2 additions: package status, migration, role restrictions, demo-seed idempotency and form cancellation. Run the command above to see the exact number of tests and their results for this version.
 
 | Group | What it proves |
 |---|---|

@@ -15,11 +15,12 @@ python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env               # Windows: copy .env.example .env
-python scripts/create_admin.py
+python scripts/seed_demo.py           # opcional: destinos y paquetes de ejemplo
+python scripts/create_admin.py        # administrador inicial
 python main.py
 ```
 
-El administrador se crea mediante el script porque el registro público solo permite crear clientes. La primera ejecución crea el esquema SQLite automáticamente, salvo que se configure lo contrario en `.env`.
+`seed_demo.py` es opcional, se ejecuta manualmente y puede repetirse sin duplicar los registros de demostración que ya existen. El administrador se crea mediante el script porque el registro público solo permite crear clientes. La primera ejecución crea el esquema SQLite automáticamente. Si ya existe una base de datos de la versión anterior, se agrega la columna `tour_packages.status` sin eliminar paquetes ni reservas, siempre que `DB_AUTO_CREATE=true`.
 
 ## 3. Estructura del proyecto
 
@@ -29,7 +30,7 @@ travel_adventure/
 ├── .env.example                    # Plantilla de configuración
 ├── requirements.txt
 ├── sql/                            # Esquemas SQLite y MySQL
-├── scripts/                        # Crear administrador y desbloquear cuentas
+├── scripts/                        # Datos demo, administrador y desbloqueo
 ├── data/                           # Base de datos local (no se sube a Git)
 ├── logs/                           # Registros locales (no se suben a Git)
 ├── src/travel_adventure/
@@ -57,7 +58,7 @@ travel_adventure/
 
 ## 4. Responsabilidad de cada capa
 
-- **Presentation:** muestra menús, solicita datos y presenta resultados. No contiene consultas SQL.
+- **Presentation:** muestra menús por rol, solicita datos y presenta resultados. No contiene consultas SQL. `:volver` cancela cualquier formulario y regresa al menú anterior.
 - **Services:** ejecuta los casos de uso, aplica reglas de negocio y verifica permisos.
 - **Repositories:** concentra las consultas SQL y transforma los resultados en entidades.
 - **Data:** administra las conexiones, transacciones y creación/verificación del esquema.
@@ -96,7 +97,16 @@ python -m unittest discover -s tests -v
 
 Copia `.env.example` a `.env` y ajusta los valores. No subas `.env`, contraseñas, bases de datos locales ni archivos de log a GitHub. Para MySQL, configura `DB_ENGINE=mysql` y los valores `MYSQL_*`; instala el controlador indicado en `requirements.txt`.
 
-## 7. Documentación
+## 7. Experiencia y estados de paquetes
+
+- Visitantes: exploran el catálogo de paquetes, consultan el itinerario y pueden registrarse o iniciar sesión.
+- Clientes: exploran el mismo catálogo, reservan desde el detalle del paquete y consultan su historial.
+- Administradores: gestionan destinos, gestionan paquetes y consultan las reservas registradas.
+- El estado guardado del paquete es administrativo: `ACTIVE` o `INACTIVE`.
+- El estado operativo se calcula: `DISPONIBLE`, `AGOTADO`, `EN CURSO`, `FINALIZADO` o `INACTIVO`.
+- Los destinos se presentan dentro del itinerario del paquete para evitar dos catálogos públicos redundantes.
+
+## 8. Documentación
 
 - `docs/01_diagrams_in_english.md`: explicación de los diagramas.
 - `docs/02_architecture_and_modules.md`: arquitectura y responsabilidades de los módulos.
@@ -105,4 +115,4 @@ Copia `.env.example` a `.env` y ajusta los valores. No subas `.env`, contraseña
 - `docs/05_run_and_test.md`: instrucciones ampliadas de ejecución y pruebas.
 - `docs/diagrams_en/`: diagramas editables `.drawio`.
 
-> Esta versión reorganiza los módulos para facilitar su lectura. No representa todavía la incorporación de nuevas funcionalidades; los cambios funcionales se abordarán en avances posteriores.
+> Esta versión incorpora el segundo avance funcional: navegación por rol, catálogo integrado de paquetes e itinerarios, estado administrativo y estados operativos calculados, cancelación de formularios y datos de demostración. Los diagramas editables se actualizarán después de estabilizar el código.

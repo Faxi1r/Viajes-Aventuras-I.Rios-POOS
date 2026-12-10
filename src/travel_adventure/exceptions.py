@@ -42,3 +42,7 @@ class DatabaseError(AppError):
 
 class IntegrityViolation(DatabaseError):
     """A database rule was broken (UNIQUE, FOREIGN KEY, CHECK)."""
+
+
+class FormCancelled(Exception):
+    """Raised by the terminal layer when the user enters :volver in a form."""

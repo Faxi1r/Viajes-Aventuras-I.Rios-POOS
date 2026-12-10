@@ -67,6 +67,16 @@ class AuthService:
         with self.db.transaction() as conn:
             return self.users.admin_exists(conn)
 
+    def email_exists(self, email: object) -> bool:
+        """Check an address before asking for a password in the registration form.
+
+        The UNIQUE constraint and the check inside _create remain the final guard
+        against two registrations arriving at the same time.
+        """
+        clean_mail = validators.clean_email(email)
+        with self.db.transaction() as conn:
+            return self.users.email_exists(conn, clean_mail)
+
     def _create(self, cls: Type[U], name: object, email: object, password: object,
                 min_password: int) -> U:
         clean_name, clean_mail = validators.validate_registration(

@@ -128,8 +128,8 @@ class TerminalSafetyTests(BaseCase):
         self.s.auth.logout()
         self.s.auth.register_user("Ana", "ana@mail.com", GOOD_PASSWORD)
         out = io.StringIO()
-        with mock.patch("builtins.input", side_effect=["2", "ana@mail.com", "3", str(pkg.package_id),
-                                                       "2", "s", "4", "0", "0"]), \
+        with mock.patch("builtins.input", side_effect=["3", "ana@mail.com", "1", str(pkg.package_id),
+                                                       "s", "2", "s", "2", "0", "0"]), \
              mock.patch("getpass.getpass", side_effect=[GOOD_PASSWORD]), redirect_stdout(out):
             ConsoleApp(self.s).run()
         text = out.getvalue()

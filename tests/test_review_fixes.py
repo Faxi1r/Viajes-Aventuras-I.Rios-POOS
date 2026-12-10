@@ -240,40 +240,40 @@ class TerminalTests(BaseCase):
     def test_invalid_option_asks_again_without_redrawing(self):
         text = self.run_app(["x", "99", "-1", "0"])
         self.assertEqual(text.count("Opción no válida"), 3)
-        self.assertEqual(text.count("Registrarse"), 1)
+        self.assertEqual(text.count("Crear cuenta"), 1)
 
     def test_form_asks_again_only_the_bad_field(self):
-        text = self.run_app(["1", "Ana", "correo-malo", "ana@mail.com", "0"],
+        text = self.run_app(["2", "Ana", "correo-malo", "ana@mail.com", "0"],
                             secrets=["Secret123", "Secret123"])
         self.assertEqual(text.count("formato válido"), 1)
         self.assertIn("Cuenta creada", text)
         self.s.auth.login("ana@mail.com", GOOD_PASSWORD)
 
     def test_password_typo_is_caught_by_confirmation(self):
-        text = self.run_app(["1", "Ana", "ana@mail.com", "0"],
+        text = self.run_app(["2", "Ana", "ana@mail.com", "0"],
                             secrets=["Secret123", "Secret124", "Secret123", "Secret123"])
         self.assertIn("no coinciden", text)
         self.assertIn("Cuenta creada", text)
 
     def test_ctrl_c_inside_a_form_cancels_only_the_action(self):
-        text = self.run_app(["1", "Ana", KeyboardInterrupt(), "0"])
+        text = self.run_app(["2", "Ana", KeyboardInterrupt(), "0"])
         self.assertIn("Acción cancelada", text)
         self.assertIn("Hasta pronto", text)
 
     def test_too_many_wrong_answers_cancel_the_form(self):
-        text = self.run_app(["1", "Ana"] + ["mal"] * 5 + ["0"])
+        text = self.run_app(["2", "Ana"] + ["mal"] * 5 + ["0"])
         self.assertIn("Demasiados intentos", text)
 
     def test_unexpected_error_hides_traceback_but_logs_it(self):
-        with mock.patch.object(self.s.destinations, "list_available", side_effect=RuntimeError("boom")):
+        with mock.patch.object(self.s.packages, "list_public", side_effect=RuntimeError("boom")):
             with self.assertLogs("travel_adventure.ui", level="ERROR"):
-                text = self.run_app(["3", "0"])
+                text = self.run_app(["1", "0"])
         self.assertIn("error inesperado", text)
         self.assertNotIn("Traceback", text)
         self.assertNotIn("boom", text)
 
     def test_oversized_input_is_refused_not_truncated(self):
-        text = self.run_app(["1", "x" * 2001, KeyboardInterrupt(), "0"])
+        text = self.run_app(["2", "x" * 2001, KeyboardInterrupt(), "0"])
         self.assertIn("no puede superar", text)
         self.assertIn("Acción cancelada", text)            # the field was asked AGAIN, then Ctrl+C
 
@@ -281,8 +281,8 @@ class TerminalTests(BaseCase):
         pkg = self.make_package(slots=3)
         self.s.auth.logout()
         self.s.auth.register_user("Ana", "ana@mail.com", GOOD_PASSWORD)
-        text = self.run_app(["2", "ana@mail.com", "3", str(pkg.package_id), "2", "s", "4", "0", "0"],
-                            secrets=[GOOD_PASSWORD])
+        text = self.run_app(["3", "ana@mail.com", "1", str(pkg.package_id), "s",
+                             "2", "s", "0", "0"], secrets=[GOOD_PASSWORD])
         self.assertIn("Reserva 1 confirmada", text)
         self.assertIn("Ruta Andina", text)
         self.assertEqual(self.s.packages.list_bookable()[0].available_slots, 1)

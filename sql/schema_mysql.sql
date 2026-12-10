@@ -35,13 +35,13 @@ CREATE TABLE IF NOT EXISTS tour_packages (
     total_slots     INT           NOT NULL,
     available_slots INT           NOT NULL,
     total_price     DECIMAL(12,2) NOT NULL DEFAULT 0,       -- price per person
-    is_available    TINYINT(1)    NOT NULL DEFAULT 1,
+    status          VARCHAR(10)   NOT NULL DEFAULT 'ACTIVE',
     CONSTRAINT chk_pkg_desc   CHECK (CHAR_LENGTH(description) BETWEEN 1 AND 1000),
     CONSTRAINT chk_pkg_dates  CHECK (end_date > start_date),
     CONSTRAINT chk_pkg_total  CHECK (total_slots > 0),
     CONSTRAINT chk_pkg_avail  CHECK (available_slots >= 0 AND available_slots <= total_slots),
     CONSTRAINT chk_pkg_price  CHECK (total_price >= 0),
-    CONSTRAINT chk_pkg_flag   CHECK (is_available IN (0,1))
+    CONSTRAINT chk_pkg_status CHECK (status IN ('ACTIVE','INACTIVE'))
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS package_destinations (

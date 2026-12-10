@@ -166,8 +166,9 @@ class Database:
     def init_schema(self) -> None:
         """Create tables if they do not exist (safe to run many times).
 
-        This is NOT a migration tool: `IF NOT EXISTS` never changes an old table.
-        The last query detects an outdated schema and stops with a clear message.
+        Creates missing tables and applies the small, safe migration required by
+        Push 2: replacing the old package availability flag with an administrative
+        ACTIVE/INACTIVE status. Existing reservations and package data are kept.
         """
         text = (SQL_DIR / f"schema_{self.engine}.sql").read_text(encoding="utf-8")
         lines = [ln.split("--", 1)[0] for ln in text.splitlines()]
@@ -175,14 +176,37 @@ class Database:
         with self.transaction() as conn:
             for statement in statements:
                 conn.execute(statement)
+            self._migrate_package_status(conn)
         self._secure_sqlite_file()
         self.check_schema()
 
+    def _migrate_package_status(self, conn: Connection) -> None:
+        """Add `tour_packages.status` to databases created by the previous version.
+
+        Old `is_available` meant both published and having seats. The new model
+        stores only whether the administrator publishes the package. An old row
+        is therefore migrated as ACTIVE; `available_slots` determines SOLD_OUT.
+        """
+        if self.engine == "sqlite":
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(tour_packages)").all()}
+        else:
+            columns = {row["Field"] for row in conn.execute("SHOW COLUMNS FROM tour_packages").all()}
+        if "status" not in columns:
+            conn.execute(
+                "ALTER TABLE tour_packages ADD COLUMN status "
+                "TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','INACTIVE'))"
+                if self.engine == "sqlite" else
+                "ALTER TABLE tour_packages ADD COLUMN status "
+                "VARCHAR(10) NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','INACTIVE'))"
+            )
+            log.info("Database migration applied: tour_packages.status")
+
     def check_schema(self) -> None:
-        """Needs only SELECT. Used alone when DB_AUTO_CREATE=false (least privilege)."""
+        """Read-only schema check, used when DB_AUTO_CREATE=false."""
         with self.transaction() as conn:
             try:
                 conn.execute("SELECT stop_order FROM package_destinations WHERE 1 = 0")
+                conn.execute("SELECT status FROM tour_packages WHERE 1 = 0")
             except DatabaseError:
                 raise DatabaseError(m.SCHEMA_OUTDATED) from None
 

@@ -1,3 +1,5 @@
+> **Documentación pendiente de sincronización:** los diagramas incluidos representan el modelo de la versión anterior. Después de estabilizar los cambios de código se actualizarán para reflejar `tour_packages.status`, los estados operativos calculados y los métodos reales de los servicios.
+
 # 01 - The 4 diagrams, in simple English
 
 The original diagrams were in Spanish. English copies are in `docs/diagrams_en/` (open them with draw.io):

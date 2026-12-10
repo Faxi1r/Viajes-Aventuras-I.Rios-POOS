@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .data.database import Connection
 from .models import (Booking, BookingStatus, Destination, DestinationStatus,
-                     PackageDestination, TourPackage, User, user_from_role, to_money)
+                     PackageDestination, PackageStatus, TourPackage, User, user_from_role, to_money)
 
 
 # ---- Conversion helpers ---------------------------------------------------------
@@ -99,6 +99,11 @@ class DestinationRepository:
                            (destination_id,)).one()
         return self._to_destination(row) if row is not None else None
 
+    def get_by_name(self, conn: Connection, name: str) -> Optional[Destination]:
+        row = conn.execute("SELECT * FROM destinations WHERE name = ? ORDER BY destination_id LIMIT 1",
+                           (name,)).one()
+        return self._to_destination(row) if row is not None else None
+
     def list_all(self, conn: Connection, only_available: bool = True) -> List[Destination]:
         sql = "SELECT * FROM destinations"
         params: Tuple[Any, ...] = ()
@@ -136,13 +141,13 @@ _STOPS_SQL = (
 
 class PackageRepository:
     def add(self, conn: Connection, package: TourPackage) -> int:
-        """Insert a package and its stops. The caller owns the transaction."""
+        """Insert a package and its itinerary. The caller owns the transaction."""
         package_id = conn.execute(
             "INSERT INTO tour_packages (name, description, start_date, end_date, total_slots, "
-            "available_slots, total_price, is_available) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "available_slots, total_price, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (package.name, package.description, date_text(package.start_date),
              date_text(package.end_date), package.total_slots, package.available_slots,
-             str(package.total_price), 1 if package.is_available else 0)).new_id()
+             str(package.total_price), package.status.value)).new_id()
         for stop in package.stops:
             conn.execute(
                 "INSERT INTO package_destinations "
@@ -157,24 +162,46 @@ class PackageRepository:
                            (package_id,)).one()
         return self._to_package(conn, row) if row is not None else None
 
-    def list_bookable(self, conn: Connection, today: date) -> List[TourPackage]:
-        """Return open packages with seats that start after today."""
+    def get_by_name(self, conn: Connection, name: str) -> Optional[TourPackage]:
+        row = conn.execute("SELECT * FROM tour_packages WHERE name = ? ORDER BY package_id LIMIT 1",
+                           (name,)).one()
+        return self._to_package(conn, row) if row is not None else None
+
+    def list_public(self, conn: Connection, today: date) -> List[TourPackage]:
+        """Active packages whose trip has not finished (upcoming or in progress)."""
         rows = conn.execute(
-            "SELECT * FROM tour_packages WHERE is_available = 1 AND available_slots > 0 "
-            "AND start_date > ? ORDER BY start_date, name", (date_text(today),)).all()
+            "SELECT * FROM tour_packages WHERE status = ? AND end_date >= ? "
+            "ORDER BY start_date, name",
+            (PackageStatus.ACTIVE.value, date_text(today))).all()
         return [self._to_package(conn, row) for row in rows]
 
-    def take_slots(self, conn: Connection, package_id: int, people: int) -> bool:
-        """Atomically subtract seats only when enough remain."""
+    def list_bookable(self, conn: Connection, today: date) -> List[TourPackage]:
+        """Active packages with seats and a departure date strictly in the future."""
+        rows = conn.execute(
+            "SELECT * FROM tour_packages WHERE status = ? AND available_slots > 0 "
+            "AND start_date > ? AND end_date >= ? ORDER BY start_date, name",
+            (PackageStatus.ACTIVE.value, date_text(today), date_text(today))).all()
+        return [self._to_package(conn, row) for row in rows]
+
+    def list_all(self, conn: Connection) -> List[TourPackage]:
+        """Every package for administrators, including inactive and finished records."""
+        rows = conn.execute(
+            "SELECT * FROM tour_packages ORDER BY start_date DESC, package_id DESC").all()
+        return [self._to_package(conn, row) for row in rows]
+
+    def set_status(self, conn: Connection, package_id: int, status: PackageStatus) -> None:
+        conn.execute("UPDATE tour_packages SET status = ? WHERE package_id = ?",
+                     (status.value, package_id))
+
+    def take_slots(self, conn: Connection, package_id: int, people: int, today: date) -> bool:
+        """Atomically subtract seats; sold-out is derived and does not unpublish the package."""
         result = conn.execute(
             "UPDATE tour_packages SET available_slots = available_slots - ? "
-            "WHERE package_id = ? AND is_available = 1 AND available_slots >= ?",
-            (people, package_id, people))
-        if result.rowcount != 1:
-            return False
-        conn.execute("UPDATE tour_packages SET is_available = 0 "
-                     "WHERE package_id = ? AND available_slots = 0", (package_id,))
-        return True
+            "WHERE package_id = ? AND status = ? AND start_date > ? "
+            "AND end_date >= ? AND available_slots >= ?",
+            (people, package_id, PackageStatus.ACTIVE.value,
+             date_text(today), date_text(today), people))
+        return result.rowcount == 1
 
     @staticmethod
     def _to_package(conn: Connection, row: Dict[str, Any]) -> TourPackage:
@@ -189,7 +216,7 @@ class PackageRepository:
             start_date=to_date(row["start_date"]), end_date=to_date(row["end_date"]),
             total_slots=int(row["total_slots"]), available_slots=int(row["available_slots"]),
             total_price=to_decimal(row["total_price"]),
-            is_available=bool(row["is_available"]), stops=stops)
+            status=PackageStatus(row["status"]), stops=stops)
 
 
 # ---- Booking repository ---------------------------------------------------------
@@ -212,4 +239,18 @@ class BookingRepository:
             people_count=int(row["people_count"]), total_price=to_decimal(row["total_price"]),
             booking_date=to_datetime(row["booking_date"]),
             status=BookingStatus(row["status"]), package_name=row["package_name"])
+            for row in rows]
+
+    def list_all(self, conn: Connection) -> List[Booking]:
+        rows = conn.execute(
+            "SELECT b.*, p.name AS package_name, u.name AS client_name "
+            "FROM bookings b "
+            "JOIN tour_packages p ON p.package_id = b.package_id "
+            "JOIN users u ON u.user_id = b.user_id "
+            "ORDER BY b.booking_date DESC, b.booking_id DESC").all()
+        return [Booking(
+            booking_id=row["booking_id"], user_id=row["user_id"], package_id=row["package_id"],
+            people_count=int(row["people_count"]), total_price=to_decimal(row["total_price"]),
+            booking_date=to_datetime(row["booking_date"]), status=BookingStatus(row["status"]),
+            package_name=row["package_name"], client_name=row["client_name"])
             for row in rows]

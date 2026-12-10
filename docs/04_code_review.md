@@ -12,7 +12,7 @@ How to read this file: every item has an ID, what the rule is, **where it lives 
 | V-4 | Numbers: only whole numbers for ids, days, slots, people. `True`, `2.5`, `abc` are refused. | `validators.clean_int` | `test_invalid_people_and_ids` |
 | V-5 | Money: only finite numbers with ≤2 decimals after rounding; `NaN`, `Infinity`, `1e99` refused. | `money.to_money`, `validators.clean_money` | `test_crud_and_limits` |
 | V-6 | Dates: format `YYYY-MM-DD` only. | `validators.clean_date` | `test_package_rules` (bad date text) |
-| V-7 | Package: `end > start`, start not in the past, `slots > 0`, at least 1 stop, no repeated destination, stops must be `AVAILABLE`. | `validators.validate_package`, `PackageService` | `test_package_rules`, `test_unknown_or_inactive_destination` |
+| V-7 | Package: `end > start`, start strictly in the future, `slots > 0`, at least 2 stops, no repeated destination, stops must be `AVAILABLE`. | `validators.validate_package`, `PackageService` | `test_package_rules`, `test_unknown_or_inactive_destination` |
 | V-8 | Booking: people between 1 and 10, package open, not started, enough slots. | `BookingService.make_booking` | `test_invalid_people_and_ids`, `test_three_slots_scenario` |
 | V-9 | Menu input is cut at 2000 characters. | `console.ask` | - (manual) |
 
@@ -28,7 +28,7 @@ How to read this file: every item has an ID, what the rule is, **where it lives 
 | Password | 8 chars to 72 bytes | bcrypt reads only 72 bytes |
 | People per booking | 1 to 10 | `CHECK (people_count > 0)` |
 | Slots per package | 1 to 500 | `CHECK (total_slots > 0)` |
-| Stops per package | 1 to 20 | - |
+| Stops per package | 2 to 20 | - |
 | Days per stop | 1 to 60 | `CHECK (stay_days > 0)` |
 | Daily cost | 0.01 to 1,000,000 | `DECIMAL(10,2)` |
 
@@ -57,7 +57,7 @@ How to read this file: every item has an ID, what the rule is, **where it lives 
 | S-9 | Security events are logged: failed login, lock, access denied, user created. No passwords. | `logging.getLogger("travel_adventure.security")` | - |
 | S-10 | The password prompt uses `getpass` (not shown on screen). | `console.ask_secret` | - |
 
-> This file was written before the review in `06_review_changes.md`. Where they differ, **06 is newer**.
+> This file began as a review of the previous version. Push 2 updates the package-status behavior described in I-4 and the current database note in `03_database.md`.
 
 ## 5. Persistence
 
@@ -75,7 +75,7 @@ How to read this file: every item has an ID, what the rule is, **where it lives 
 | I-1 | The database refuses bad rows **even if the app is skipped**: bad role, negative cost, end before start, more available than total slots, missing foreign key. | `test_database_rejects_bad_rows_directly` |
 | I-2 | A destination used by a package cannot be deleted (`RESTRICT`). The service sets it `INACTIVE` instead. | `test_foreign_key_restrict_on_destination`, `test_used_destination_becomes_inactive_not_deleted` |
 | I-3 | **No overbooking.** Taking slots is one `UPDATE ... WHERE available_slots >= ?`. Two clients can never take the same last slot. | `test_three_slots_scenario` |
-| I-4 | When slots reach 0, `is_available` becomes 0. | `test_three_slots_scenario` |
+| I-4 | When slots reach 0, the package stays administratively `ACTIVE` and its calculated status becomes `AGOTADO`. | `test_sold_out_does_not_unpublish_package` |
 | I-5 | Old data is not changed by new prices: package stops and bookings save their own cost. | `test_old_booking_keeps_price_when_destination_changes` |
 | I-6 | Money is `Decimal` (2 places), never `float`, in all calculations. | `test_cost_is_sum_of_stops` |
 
@@ -110,4 +110,4 @@ Please read these. Some of them are good points to explain in the defense.
 3. **No password change / reset.**
 4. **Lock by email**, so someone can lock another person's account by typing wrong passwords (a known trade-off of lock-out rules). A time-based unlock would fix it.
 5. **One database connection per action.** Fine for a console app. A real server would use a pool.
-6. **Not tested here:** the MySQL engine (no server in the test machine) and the real `bcrypt` package (tests ran with a small stand-in because the machine had no internet). Run the tests on your own computer after `pip install -r requirements.txt`; with `DB_ENGINE=mysql` run the manual checks in `05_run_and_test.md`.
+6. **Not tested here:** the MySQL engine (no server available in the test environment). The automated suite was run with the installed bcrypt package against temporary SQLite databases. Run the tests on your own computer after `pip install -r requirements.txt`; with `DB_ENGINE=mysql` run the manual checks in `05_run_and_test.md`.

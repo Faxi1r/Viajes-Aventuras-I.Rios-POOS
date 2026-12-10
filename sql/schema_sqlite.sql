@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS tour_packages (
     total_slots     INTEGER NOT NULL CHECK (total_slots > 0),
     available_slots INTEGER NOT NULL CHECK (available_slots >= 0),
     total_price     REAL    NOT NULL DEFAULT 0 CHECK (total_price >= 0),  -- price per person
-    is_available    INTEGER NOT NULL DEFAULT 1 CHECK (is_available IN (0,1)),
+    status          TEXT    NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','INACTIVE')),
     CHECK (end_date > start_date),
     CHECK (available_slots <= total_slots)
 );

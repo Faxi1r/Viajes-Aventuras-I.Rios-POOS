@@ -1,9 +1,9 @@
-"""Terminal helpers: one accent colour, one rail glyph, no boxes, no emojis.
+"""Terminal helpers: restrained formatting, no emoji or decorative image-like symbols.
 
 Look
-  * titles are a bold word followed by a thin rule that fits the terminal;
-  * messages start with a small coloured bar (green = done, red = problem);
-  * packages are shown as three-line tickets: price, dates + seat gauge, route;
+  * headings use a thin separator that fits the terminal;
+  * messages use consistent colours when the terminal supports ANSI;
+  * packages show price, dates, remaining seats, operational status and itinerary;
   * the prompt is ``label ›`` and line editing (arrows, history) works when the
     platform has `readline`.
 
@@ -27,7 +27,7 @@ from typing import Callable, List, Optional, Sequence, Tuple, TypeVar
 
 from .. import messages as m
 from ..models import Booking, Destination, TourPackage
-from ..exceptions import ValidationError
+from ..exceptions import FormCancelled, ValidationError
 
 try:                                   # arrow keys + history for input(); absent on Windows
     import readline  # noqa: F401
@@ -45,6 +45,17 @@ GAUGE_CELLS = 10
 # Enum values are English (they match the DB); the screen is Spanish.
 _STATUS_ES = {"AVAILABLE": "disponible", "INACTIVE": "inactivo",
               "CONFIRMED": "confirmada", "CANCELLED": "cancelada"}
+_PACKAGE_STATUS_ES = {
+    "AVAILABLE": "DISPONIBLE",
+    "SOLD_OUT": "AGOTADO",
+    "IN_PROGRESS": "EN CURSO",
+    "FINISHED": "FINALIZADO",
+    "INACTIVE": "INACTIVO",
+}
+_PACKAGE_STATUS_COLOR = {
+    "AVAILABLE": "32", "SOLD_OUT": "33", "IN_PROGRESS": "36",
+    "FINISHED": "2", "INACTIVE": "31",
+}
 _MONTHS_ES = ("ene", "feb", "mar", "abr", "may", "jun",
               "jul", "ago", "sep", "oct", "nov", "dic")
 
@@ -66,7 +77,7 @@ else:
 # ---- text helpers ----------------------------------------------------------------
 def _paint(code: str, text: str, prompt: bool = False) -> str:
     """Wrap `text` in an ANSI colour. In a prompt, readline needs the escapes marked."""
-    if not _COLOR:
+    if not _COLOR or not getattr(sys.stdout, 'isatty', lambda: False)():
         return text
     start, end = f"\033[{code}m", "\033[0m"
     if prompt and _READLINE:
@@ -158,8 +169,8 @@ def _two_sides(left: str, right: str, plain_left: str, plain_right: str) -> str:
 
 # ---- output ----------------------------------------------------------------------
 def banner() -> None:
-    mark = accent("●") + dim(f"{_LINK}○{_LINK}○") if _UTF8 else "o--o--o"
-    print(f"\n{MARGIN}{bold('Viajes Aventura')}   {mark}")
+    print(f"\n{MARGIN}{bold('VIAJES AVENTURA')}")
+    print(f"{MARGIN}{dim('Sistema de gestión turística')}")
 
 
 def title(text: str, right: str = "") -> None:
@@ -222,28 +233,52 @@ def show_destinations(items: Sequence[Destination], with_status: bool = False) -
     table(headers, rows, right=(0, 3), dim_rows=inactive)
 
 
-def show_packages(items: Sequence[TourPackage]) -> None:
-    """Three-line tickets: name + price / dates + seat gauge / route in visit order."""
+def show_packages(items: Sequence[TourPackage], admin: bool = False) -> None:
+    """Show a concise package catalogue with its calculated operational status."""
     if not items:
-        info("No hay paquetes disponibles.")
+        info("No hay paquetes para mostrar.")
         return
-    for index, p in enumerate(items):
+    today = date.today()
+    for index, package in enumerate(items):
         if index:
-            print()                                    # one blank line BETWEEN tickets
-        code = str(p.package_id)
-        name = _fit(safe(p.name), max(10, width() - 5 - len(money(p.total_price)) - 6))
-        price = f"{money(p.total_price)} p/p"
-        print(_two_sides(f"{accent(code.rjust(3))}  {bold(name)}", bold(price),
-                         f"{code.rjust(3)}  {name}", price))
+            print()
+        code = str(package.package_id)
+        status = package.display_status(today).value
+        status_label = _PACKAGE_STATUS_ES[status]
+        status_text = _paint(_PACKAGE_STATUS_COLOR[status], f"[{status_label}]")
+        title_text = f"{code.rjust(3)}  {safe(package.name)}"
+        price_text = f"{money(package.total_price)} por persona"
+        print(_two_sides(bold(_fit(title_text, width() - 26)), status_text,
+                         _fit(title_text, width() - 26), f"[{status_label}]"))
+        print(f"{MARGIN}     {bold(price_text)}")
+        print(f"{MARGIN}     {period(package.start_date, package.end_date)}  |  {package.trip_days} días")
+        print(f"{MARGIN}     Cupos: {package.available_slots} de {package.total_slots}")
+        route = "  >  ".join(
+            f"{safe(stop.destination_name)} ({stop.stay_days} días)" for stop in package.stops)
+        print(f"{MARGIN}     Itinerario: {_fit(route, width() - 18)}")
+        if admin:
+            info(f"Estado administrativo: {package.status.value}")
 
-        seats = f"{p.available_slots} de {p.total_slots} cupos"
-        when = _fit(f"{period(p.start_date, p.end_date)} {_SEP} {p.trip_days} días",
-                    width() - 5 - GAUGE_CELLS - 1 - len(seats) - 2)     # never wider than the terminal
-        print(_two_sides(f"     {when}", f"{gauge(p.available_slots, p.total_slots)} {seats}",
-                         f"     {when}", f"{' ' * GAUGE_CELLS} {seats}"))
 
-        route = f" {_LINK} ".join(f"{safe(s.destination_name)} {s.stay_days} d" for s in p.stops)
-        print(f"{MARGIN}     {dim(_fit(route, width() - 5))}")
+def show_package_detail(package: TourPackage) -> None:
+    """Present one package before a visitor/client chooses what to do."""
+    today = date.today()
+    status = package.display_status(today).value
+    title(f"Paquete {package.package_id}", _PACKAGE_STATUS_ES[status])
+    print(f"{MARGIN}{bold(safe(package.name))}")
+    for line in textwrap.wrap(safe(package.description), width() - 4) or [""]:
+        print(f"{MARGIN}{line}")
+    print()
+    info(f"Precio por persona: {money(package.total_price)}")
+    info(f"Salida: {period(package.start_date, package.end_date)}")
+    info(f"Duración: {package.trip_days} días")
+    info(f"Cupos: {package.available_slots} de {package.total_slots}")
+    info(f"Estado: {_PACKAGE_STATUS_ES[status]}")
+    print()
+    print(f"{MARGIN}{bold('Itinerario')}")
+    for stop in package.stops:
+        print(f"{MARGIN}  {stop.stop_order}. {safe(stop.destination_name)}")
+        print(f"{MARGIN}     Estadía: {stop.stay_days} días  |  Costo considerado: {money(stop.associated_cost)}")
 
 
 def show_bookings(items: Sequence[Booking]) -> None:
@@ -259,6 +294,19 @@ def show_bookings(items: Sequence[Booking]) -> None:
     total = sum((b.total_price for b in active), Decimal("0"))
     print()
     info(f"{len(active)} activa{'s' if len(active) != 1 else ''} {_SEP} {money(total)}")
+
+
+def show_admin_bookings(items: Sequence[Booking]) -> None:
+    """Administrator view with the client and package names; no sensitive fields."""
+    if not items:
+        info("No hay reservas registradas.")
+        return
+    table(["Reserva", "Cliente", "Paquete", "Pers.", "Total", "Estado", "Fecha"],
+          [[str(item.booking_id), item.client_name, item.package_name,
+            str(item.people_count), money(item.total_price), _STATUS_ES[item.status.value],
+            item.booking_date.strftime("%Y-%m-%d %H:%M")] for item in items],
+          right=(0, 3, 4),
+          dim_rows=[i for i, item in enumerate(items) if item.status.value != "CONFIRMED"])
 
 
 def menu(heading: str, options: Sequence[str], exit_label: str, who: str = "") -> None:
@@ -282,6 +330,16 @@ def menu(heading: str, options: Sequence[str], exit_label: str, who: str = "") -
 
 
 # ---- input -----------------------------------------------------------------------
+def form_hint() -> None:
+    info("Escribe :volver en cualquier campo para cancelar y regresar al menú anterior.")
+
+
+def _cancel_requested(text: str) -> str:
+    if text.strip().casefold() == ":volver":
+        raise FormCancelled()
+    return text
+
+
 def _prompt(label: str) -> str:
     return f"{MARGIN}{dim(label)} {accent(_PROMPT, prompt=True)} "
 
@@ -292,14 +350,14 @@ def ask(label: str) -> str:
     EOFError (Ctrl+D / closed stdin) and KeyboardInterrupt (Ctrl+C) are NOT caught
     here: the caller decides (cancel the form, or leave the program).
     """
-    text = input(_prompt(label))
+    text = _cancel_requested(input(_prompt(label)))
     if len(text) > MAX_INPUT_CHARS:
         raise ValidationError(m.TOO_LONG.format(field="entrada", max=MAX_INPUT_CHARS))
     return text.strip()
 
 
 def ask_secret(label: str) -> str:
-    text = getpass.getpass(f"{MARGIN}{label} {_PROMPT} ")
+    text = _cancel_requested(getpass.getpass(f"{MARGIN}{label} {_PROMPT} "))
     if len(text) > MAX_INPUT_CHARS:
         raise ValidationError(m.TOO_LONG.format(field="entrada", max=MAX_INPUT_CHARS))
     return text

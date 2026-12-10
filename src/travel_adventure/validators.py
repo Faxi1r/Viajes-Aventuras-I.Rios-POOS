@@ -125,13 +125,16 @@ def validate_package(package: TourPackage, today: Optional[date] = None) -> None
     clean_text(package.description, "descripción", config.DESCRIPTION_MAX)
     if package.end_date <= package.start_date:                 # BPMN P2: end > start
         raise ValidationError(m.DATE_ORDER)
-    if package.start_date < today:
-        raise ValidationError(m.DATE_PAST)
+    if package.start_date <= today:
+        raise ValidationError(m.DATE_NOT_FUTURE)
     if package.start_date > today + timedelta(days=config.MAX_DAYS_AHEAD):
         raise ValidationError(m.DATE_TOO_FAR.format(days=config.MAX_DAYS_AHEAD))
     if package.trip_days > config.MAX_TRIP_DAYS:
         raise ValidationError(m.TRIP_TOO_LONG.format(days=config.MAX_TRIP_DAYS))
     clean_int(package.total_slots, "cupos", 1, config.MAX_SLOTS_PER_PACKAGE)   # slots > 0
+    if not 0 <= package.available_slots <= package.total_slots:
+        raise ValidationError(m.OUT_OF_RANGE.format(
+            field="cupos disponibles", min=0, max=package.total_slots))
     if len(package.stops) < config.MIN_DESTINATIONS_PER_PACKAGE:
         raise ValidationError(m.NEED_MIN_DESTINATIONS.format(
             min=config.MIN_DESTINATIONS_PER_PACKAGE))

@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import List
 
 from .. import config, messages as m
-from ..models import Booking, Role, TourPackage
+from ..models import Booking, PackageStatus, Role, TourPackage
 from ..exceptions import BusinessRuleError, NotFoundError
 from ..repositories import BookingRepository, PackageRepository
 from ..data.database import Connection, Database
@@ -26,10 +26,14 @@ class BookingService:
         package = self.packages.get_by_id(conn, pid)
         if package is None:
             raise NotFoundError(m.PACKAGE_NOT_FOUND)
-        if not package.is_available:
+        if package.status != PackageStatus.ACTIVE:
+            raise BusinessRuleError(m.PACKAGE_INACTIVE)
+        if package.end_date < date.today():
             raise BusinessRuleError(m.PACKAGE_NOT_BOOKABLE)
         if package.start_date <= date.today():
             raise BusinessRuleError(m.PACKAGE_ALREADY_STARTED)
+        if package.available_slots <= 0:
+            raise BusinessRuleError(m.PACKAGE_NOT_BOOKABLE)
         if count > package.available_slots:
             raise BusinessRuleError(m.NOT_ENOUGH_SLOTS.format(available=package.available_slots))
         return package
@@ -53,7 +57,7 @@ class BookingService:
             package = self._bookable(conn, pid, count)
 
             # Real protection against two clients booking the last slots together.
-            if not self.packages.take_slots(conn, pid, count):
+            if not self.packages.take_slots(conn, pid, count, date.today()):
                 fresh = self.packages.get_by_id(conn, pid)
                 raise BusinessRuleError(m.NOT_ENOUGH_SLOTS.format(
                     available=fresh.available_slots if fresh else 0))
@@ -74,3 +78,9 @@ class BookingService:
         client = self.session.require_role(Role.CLIENT)
         with self.db.transaction() as conn:
             return self.bookings.list_by_user(conn, client.uid)
+
+    def list_all(self) -> List[Booking]:
+        """Administrator-only overview; clients must use get_booking_history."""
+        self.session.require_role(Role.ADMIN)
+        with self.db.transaction() as conn:
+            return self.bookings.list_all(conn)

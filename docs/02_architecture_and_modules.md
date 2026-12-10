@@ -60,13 +60,27 @@ src/travel_adventure/
 | `presentation/menus.py` | Menús público, administrativo y de cliente. |
 | `presentation/console.py` | Entrada, salida, tablas y formato de terminal. |
 
-## Ejemplo de flujo: reservar un paquete
+## Flujos principales
 
-1. `presentation/menus.py` solicita el identificador del paquete y la cantidad de personas.
-2. `services/bookings.py` comprueba que exista una sesión de cliente y valida los datos.
-3. `repositories.py` consulta el paquete y actualiza los cupos mediante una operación atómica.
-4. `data/database.py` mantiene la transacción; si ocurre un error, revierte los cambios.
-5. El servicio devuelve el resultado y el menú muestra un mensaje en español.
+### Explorar y reservar
+
+1. `presentation/menus.py` muestra el catálogo y solicita el ID de un paquete.
+2. `services/catalog.py` entrega paquetes activos cuyo viaje no ha finalizado.
+3. `repositories.py` recupera el paquete junto con sus destinos en orden de visita.
+4. `presentation/console.py` presenta fechas, cupos, precio, estado e itinerario.
+5. Si existe una sesión de cliente y el paquete admite reservas, `services/bookings.py` cotiza y confirma la operación.
+6. `repositories.py` descuenta cupos con una actualización atómica y registra la reserva dentro de una transacción.
+
+### Cambiar el estado administrativo de un paquete
+
+1. El menú administrativo solicita el ID del paquete.
+2. `PackageService` comprueba el rol y recupera el paquete.
+3. `PackageRepository` actualiza `status` a `ACTIVE` o `INACTIVE`.
+4. El estado operativo se calcula desde `TourPackage.display_status()`; no se almacena otra copia en la base de datos.
+
+### Cancelar un formulario
+
+`console.ask()` y `console.ask_secret()` reconocen `:volver` y lanzan `FormCancelled`. El menú captura la señal y regresa al menú anterior sin guardar los datos parciales.
 
 ## Criterios de organización
 
@@ -76,4 +90,4 @@ src/travel_adventure/
 - No guardar secretos ni datos locales en el repositorio Git.
 - Evitar duplicar reglas de negocio en los menús y repositorios.
 
-Esta estructura es una compactación de los módulos originales; busca facilitar la lectura sin cambiar intencionalmente los casos de uso existentes.
+La arquitectura mantiene la separación `presentation → services → repositories → data/database`. El módulo `models.py` calcula el estado operativo del paquete; la capa de servicios controla qué estados administrativos se pueden cambiar y qué operaciones permite cada rol.

@@ -25,6 +25,21 @@ class DestinationStatus(str, Enum):
     INACTIVE = "INACTIVE"
 
 
+class PackageStatus(str, Enum):
+    """Administrative publication status stored in the database."""
+    ACTIVE = "ACTIVE"
+    INACTIVE = "INACTIVE"
+
+
+class PackageDisplayStatus(str, Enum):
+    """Operational status calculated from publication, dates and remaining seats."""
+    AVAILABLE = "AVAILABLE"
+    SOLD_OUT = "SOLD_OUT"
+    IN_PROGRESS = "IN_PROGRESS"
+    FINISHED = "FINISHED"
+    INACTIVE = "INACTIVE"
+
+
 class BookingStatus(str, Enum):
     CONFIRMED = "CONFIRMED"
     CANCELLED = "CANCELLED"
@@ -149,7 +164,7 @@ class TourPackage:
     total_slots: int
     available_slots: int
     total_price: Decimal = Decimal("0.00")
-    is_available: bool = True
+    status: PackageStatus = PackageStatus.ACTIVE
     package_id: Optional[int] = None
     stops: List[PackageDestination] = field(default_factory=list)
 
@@ -169,19 +184,37 @@ class TourPackage:
         """Price per person = sum of all stop costs."""
         return to_money(sum((stop.get_cost() for stop in self.stops), Decimal("0")))
 
+    @property
+    def is_active(self) -> bool:
+        return self.status == PackageStatus.ACTIVE
+
+    def display_status(self, today: Optional[date] = None) -> PackageDisplayStatus:
+        """Calculate the operational status; only ACTIVE/INACTIVE is persisted."""
+        today = today or date.today()
+        if not self.is_active:
+            return PackageDisplayStatus.INACTIVE
+        if self.end_date < today:
+            return PackageDisplayStatus.FINISHED
+        if self.start_date <= today <= self.end_date:
+            return PackageDisplayStatus.IN_PROGRESS
+        if self.available_slots <= 0:
+            return PackageDisplayStatus.SOLD_OUT
+        return PackageDisplayStatus.AVAILABLE
+
+    def can_book(self, today: Optional[date] = None) -> bool:
+        """A package is bookable only before departure and while published with seats."""
+        today = today or date.today()
+        return (self.is_active and self.start_date > today
+                and self.end_date >= today and self.available_slots > 0)
+
     def check_availability(self, people: int, today: Optional[date] = None) -> bool:
-        """Check package state, remaining slots and (when given) start date."""
-        if today is not None and self.start_date <= today:
-            return False
-        return self.is_available and 0 < people <= self.available_slots
+        return self.can_book(today) and 0 < people <= self.available_slots
 
     def take_slots(self, people: int) -> None:
-        """In-memory update only; the repository performs the atomic database update."""
+        """In-memory update only; administrative status never changes when sold out."""
         if not self.check_availability(people):
             raise ValueError("not enough slots")
         self.available_slots -= people
-        if self.available_slots == 0:
-            self.is_available = False
 
     @property
     def trip_days(self) -> int:
@@ -198,7 +231,8 @@ class Booking:
     booking_date: datetime
     status: BookingStatus = BookingStatus.CONFIRMED
     booking_id: Optional[int] = None
-    package_name: str = ""  # filled only when reading history (JOIN)
+    package_name: str = ""  # filled when reading history (JOIN)
+    client_name: str = ""   # filled for the administrator's booking list
 
     @staticmethod
     def calculate_total(unit_price: Decimal, people: int) -> Decimal:
