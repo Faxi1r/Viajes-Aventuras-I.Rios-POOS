@@ -1,4 +1,5 @@
-"""Regression tests for Push 3: validations and destination/package management."""
+"""Pruebas de validaciones y cambios en destinos y paquetes."""
+
 import sys
 import io
 import unittest
@@ -128,7 +129,7 @@ class PackageCrudTests(BaseCase):
     def test_package_name_cannot_be_changed_when_booking_history_exists(self):
         package = self.make_package(slots=5)
         self.client_login()
-        self.s.bookings.make_booking(package.package_id, 1)
+        self.s.bookings.make_booking(package.package_id, 1, ['Ana'])
         self.admin_login_again()
         with self.assertRaises(BusinessRuleError):
             self.s.packages.modify_package(package.package_id, name="Nombre nuevo")
@@ -136,7 +137,7 @@ class PackageCrudTests(BaseCase):
     def test_description_and_capacity_can_be_changed_without_invalidating_reservations(self):
         package = self.make_package(slots=5)
         self.client_login()
-        self.s.bookings.make_booking(package.package_id, 2)
+        self.s.bookings.make_booking(package.package_id, 2, ['Ana', 'Ana'])
         self.admin_login_again()
 
         updated = self.s.packages.modify_package(
@@ -148,7 +149,7 @@ class PackageCrudTests(BaseCase):
     def test_capacity_cannot_be_lower_than_confirmed_booked_people(self):
         package = self.make_package(slots=5)
         self.client_login()
-        self.s.bookings.make_booking(package.package_id, 3)
+        self.s.bookings.make_booking(package.package_id, 3, ['Ana', 'Ana', 'Ana'])
         self.admin_login_again()
         with self.assertRaises(BusinessRuleError):
             self.s.packages.modify_package(package.package_id, total_slots=2)
@@ -156,7 +157,7 @@ class PackageCrudTests(BaseCase):
     def test_itinerary_cannot_be_changed_when_booking_history_exists(self):
         package = self.make_package(slots=5)
         self.client_login()
-        self.s.bookings.make_booking(package.package_id, 1)
+        self.s.bookings.make_booking(package.package_id, 1, ['Ana'])
         self.admin_login_again()
         with self.assertRaises(BusinessRuleError):
             self.s.packages.modify_package(
@@ -196,7 +197,7 @@ class PackageCrudTests(BaseCase):
     def test_edit_package_form_updates_name_and_keeps_other_fields(self):
         package = self.make_package(slots=6)
         output = io.StringIO()
-        answers = [str(package.package_id), "Ruta Editada", "", "", "n", "", ""]
+        answers = [str(package.package_id), "Ruta Editada", "", "", "n", "", "", "s"]
         with mock.patch("builtins.input", side_effect=answers), redirect_stdout(output):
             ConsoleApp(self.s).edit_package()
         updated = self.s.packages.get(package.package_id)

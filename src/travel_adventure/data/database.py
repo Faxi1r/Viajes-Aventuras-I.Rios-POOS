@@ -1,19 +1,4 @@
-"""Database connection for SQLite and MySQL (NFR-03).
-
-Repositories write SQL with "?" placeholders. This module changes them to
-"%s" for MySQL. Values are ALWAYS passed as parameters (no string
-formatting), which blocks SQL injection.
-
-Usage:
-    db = Database(settings)
-    db.init_schema()
-    with db.transaction() as conn:      # commit on success, rollback on error
-        conn.execute("SELECT ...", (value,))
-
-Log policy: driver messages can contain VALUES (MySQL: "Duplicate entry 'ana@x.cl'").
-At INFO/ERROR level only the error class and code are written; the full text
-is written at DEBUG level, which you switch on yourself with LOG_LEVEL=DEBUG.
-"""
+"""Conexiones y transacciones para SQLite y MySQL."""
 import logging
 import os
 import sqlite3
@@ -30,13 +15,13 @@ SQL_DIR = PROJECT_ROOT / "sql"
 
 
 def _describe(exc: BaseException) -> str:
-    """Safe summary of a driver error: class + code, never the message."""
+    """Resume el error sin mostrar datos que puedan ser sensibles."""
     code = getattr(exc, "errno", None) or getattr(exc, "sqlite_errorname", None)
     return f"{type(exc).__name__}({code})"
 
 
 class Result:
-    """Rows (as dicts) plus lastrowid and rowcount of one statement."""
+    """Resultado de una consulta: filas, ID insertado y cantidad de filas."""
 
     def __init__(self, rows: List[Dict[str, Any]], lastrowid: Optional[int], rowcount: int):
         self.rows, self.lastrowid, self.rowcount = rows, lastrowid, rowcount
@@ -48,14 +33,14 @@ class Result:
         return self.rows
 
     def new_id(self) -> int:
-        """The id of the row just inserted. Fails loudly instead of returning None."""
+        """Devuelve el ID recién creado; avisa si no se pudo obtener."""
         if self.lastrowid is None:
             raise DatabaseError(m.DB_ERROR)
         return self.lastrowid
 
 
 class Connection:
-    """Thin wrapper so repositories do not care about the engine."""
+    """Adaptador pequeño para usar SQLite o MySQL desde los repositorios."""
 
     def __init__(self, raw: Any, engine: str):
         self._raw, self._engine = raw, engine
@@ -71,45 +56,45 @@ class Connection:
 
     @property
     def engine(self) -> str:
-        """Database engine name for small portable repository decisions."""
+        """Nombre del motor de base de datos."""
         return self._engine
 
     def execute(self, sql: str, params: Sequence[Any] = ()) -> Result:
         if self._engine == "mysql":
-            if "%" in sql:                     # a literal % would break the placeholder swap
+            if "%" in sql:                     # Evita confundir porcentajes con marcadores de MySQL.
                 raise DatabaseError(m.DB_ERROR)
             sql = sql.replace("?", "%s")
-        cur = self._raw.cursor()
+        cur = self._raw.cursor(dictionary=True) if self._engine == "mysql" else self._raw.cursor()
         try:
             cur.execute(sql, tuple(params))
             rows = [dict(r) for r in cur.fetchall()] if cur.description else []
             return Result(rows, cur.lastrowid, cur.rowcount)
         except self._integrity as exc:
             log.warning("Integrity violation: %s", _describe(exc))
-            log.debug("Integrity violation detail: %s", exc)
+
             raise IntegrityViolation(m.DB_ERROR) from exc
         except self._errors as exc:
             log.error("Database error: %s", _describe(exc))
-            log.debug("Database error detail: %s", exc)
+
             raise DatabaseError(m.DB_ERROR) from exc
         finally:
             cur.close()
 
-    # -- transaction control (used only by Database.transaction) --
+    # Control de transacciones usado por Database.
     def commit(self) -> None:
         try:
             self._raw.commit()
-        except self._integrity as exc:                    # deferred constraints fail at COMMIT
+        except self._integrity as exc:                    # Algunas restricciones se revisan al confirmar.
             log.warning("Integrity violation at commit: %s", _describe(exc))
             raise IntegrityViolation(m.DB_ERROR) from exc
-        except self._errors as exc:                       # e.g. "database is locked"
+        except self._errors as exc:                       # Por ejemplo, si la base está ocupada.
             log.error("Commit failed: %s", _describe(exc))
             raise DatabaseError(m.DB_ERROR) from exc
 
     def rollback(self) -> None:
         try:
             self._raw.rollback()
-        except self._errors as exc:                       # never hide the ORIGINAL error
+        except self._errors as exc:                       # No ocultar el error original.
             log.error("Rollback failed: %s", _describe(exc))
 
     def close(self) -> None:
@@ -132,7 +117,7 @@ class Database:
             if self.engine == "sqlite":
                 raw = sqlite3.connect(str(self.settings.sqlite_path), timeout=10)
                 raw.row_factory = sqlite3.Row
-                raw.execute("PRAGMA foreign_keys = ON")       # needed for FK rules
+                raw.execute("PRAGMA foreign_keys = ON")       # Activa las claves foráneas en SQLite.
             else:
                 import mysql.connector as mc
                 raw = mc.connect(
@@ -140,26 +125,26 @@ class Database:
                     user=self.settings.mysql_user, password=self.settings.mysql_password,
                     database=self.settings.mysql_database, autocommit=False,
                     connection_timeout=10)
-                factory = raw.cursor
-                raw.cursor = lambda: factory(dictionary=True)   # rows as dicts
             return Connection(raw, self.engine)
         except ImportError as exc:
             log.error("MySQL driver missing: %s", exc)
             raise DatabaseError(m.DB_ERROR) from exc
-        except Exception as exc:                               # driver-specific errors
-            if raw is not None:                                # do not leak a half-open connection
+        except Exception as exc:                               # Los controladores pueden lanzar errores distintos.
+            if raw is not None:                                # Cierra la conexión si alcanzó a abrirse.
                 try:
                     raw.close()
-                except Exception as close_exc:                 # best effort, but not silent
+                except Exception as close_exc:                 # Si también falla el cierre, queda en el log.
                     log.debug("Close after failed open also failed: %s", close_exc)
             log.error("Cannot open database: %s", _describe(exc))
-            log.debug("Cannot open database detail: %s", exc)
+
             raise DatabaseError(m.DB_ERROR) from exc
 
     @contextmanager
     def transaction(self) -> Iterator[Connection]:
         conn = self._open()
         try:
+            if self.engine == "sqlite":
+                conn.execute("BEGIN IMMEDIATE")
             yield conn
             conn.commit()
         except BaseException:
@@ -169,12 +154,7 @@ class Database:
             conn.close()
 
     def init_schema(self) -> None:
-        """Create tables if they do not exist (safe to run many times).
-
-        Creates missing tables and applies the small, safe migration required by
-        Push 2: replacing the old package availability flag with an administrative
-        ACTIVE/INACTIVE status. Existing reservations and package data are kept.
-        """
+        """Crea las tablas que falten y adapta el estado de paquetes antiguos."""
         text = (SQL_DIR / f"schema_{self.engine}.sql").read_text(encoding="utf-8")
         lines = [ln.split("--", 1)[0] for ln in text.splitlines()]
         statements = [s.strip() for s in "\n".join(lines).split(";") if s.strip()]
@@ -182,16 +162,10 @@ class Database:
             for statement in statements:
                 conn.execute(statement)
             self._migrate_package_status(conn)
-        self._secure_sqlite_file()
         self.check_schema()
 
     def _migrate_package_status(self, conn: Connection) -> None:
-        """Add `tour_packages.status` to databases created by the previous version.
-
-        Old `is_available` meant both published and having seats. The new model
-        stores only whether the administrator publishes the package. An old row
-        is therefore migrated as ACTIVE; `available_slots` determines SOLD_OUT.
-        """
+        """Agrega status a bases anteriores y conserva los datos existentes."""
         if self.engine == "sqlite":
             columns = {row["name"] for row in conn.execute("PRAGMA table_info(tour_packages)").all()}
         else:
@@ -207,16 +181,21 @@ class Database:
             log.info("Database migration applied: tour_packages.status")
 
     def check_schema(self) -> None:
-        """Read-only schema check, used when DB_AUTO_CREATE=false."""
-        with self.transaction() as conn:
-            try:
-                conn.execute("SELECT stop_order FROM package_destinations WHERE 1 = 0")
-                conn.execute("SELECT status FROM tour_packages WHERE 1 = 0")
-            except DatabaseError:
-                raise DatabaseError(m.SCHEMA_OUTDATED) from None
+        """Comprueba que la base tenga las columnas que usa el programa."""
+        try:
+            with self.transaction() as conn:
+                try:
+                    conn.execute("SELECT stop_order FROM package_destinations WHERE 1 = 0")
+                    conn.execute("SELECT status FROM tour_packages WHERE 1 = 0")
+                    for sql in ("SELECT departure_id FROM departures WHERE 1=0", "SELECT passenger_id FROM passengers WHERE 1=0", "SELECT stop_order FROM booking_stages WHERE 1=0", "SELECT progress_id FROM travel_progress WHERE 1=0"):
+                        conn.execute(sql)
+                except DatabaseError:
+                    raise DatabaseError(m.SCHEMA_OUTDATED) from None
+        finally:
+            self._secure_sqlite_file()
 
     def _secure_sqlite_file(self) -> None:
-        """The SQLite file holds password hashes: only the owner may read it (0600)."""
+        """Restringe los permisos del archivo SQLite porque contiene hashes."""
         if self.engine != "sqlite":
             return
         try:

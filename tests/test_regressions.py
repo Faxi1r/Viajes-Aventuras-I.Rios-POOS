@@ -1,7 +1,4 @@
-"""Tests for the fixes of the code review (docs/06_review_changes.md).
-
-Each test name says the BUG it proves is gone.   Run:  python -m unittest discover -s tests -v
-"""
+"""Pruebas de errores corregidos y reglas de seguridad."""
 import io
 import os
 import sys
@@ -224,7 +221,7 @@ class DatabaseFixTests(BaseCase):
 
 
 class TerminalTests(BaseCase):
-    """Drive the real menus with scripted keyboard input."""
+    """Ejecuta los menús reales usando respuestas preparadas."""
 
     def run_app(self, inputs, secrets=()):
         out = io.StringIO()
@@ -285,7 +282,7 @@ class TerminalTests(BaseCase):
         self.s.auth.logout()
         self.s.auth.register_user("Ana", "ana@mail.com", GOOD_PASSWORD)
         text = self.run_app(["3", "ana@mail.com", "1", str(pkg.package_id), "s",
-                             "2", "s", "0", "0"], secrets=[GOOD_PASSWORD])
+                             "2", "Ana", "Pedro", "s", "0", "0"], secrets=[GOOD_PASSWORD])
         self.assertIn("Reserva 1 confirmada", text)
         self.assertIn("Ruta Andina", text)
         self.assertEqual(self.s.packages.list_bookable()[0].available_slots, 1)

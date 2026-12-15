@@ -1,20 +1,4 @@
-"""Terminal helpers: restrained formatting, no emoji or decorative image-like symbols.
-
-Look
-  * headings use a thin separator that fits the terminal;
-  * messages use consistent colours when the terminal supports ANSI;
-  * packages show price, dates, remaining seats, operational status and itinerary;
-  * the prompt is ``label ›`` and line editing (arrows, history) works when the
-    platform has `readline`.
-
-Safety
-  * every text that comes from the database goes through `safe()`: a control or
-    escape character stored there can never reach the terminal;
-  * colour is OFF when output is piped, TERM=dumb or NO_COLOR is set
-    (https://no-color.org); without UTF-8 the glyphs fall back to ASCII.
-
-No business rules live here.
-"""
+"""Funciones para pedir datos y mostrar información en la terminal."""
 import getpass
 import os
 import shutil
@@ -29,20 +13,20 @@ from .. import messages as m
 from ..models import Booking, Destination, TourPackage
 from ..exceptions import FormCancelled, ValidationError
 
-try:                                   # arrow keys + history for input(); absent on Windows
+try:                                   # Historial y flechas al escribir; puede no existir en Windows.
     import readline  # noqa: F401
     _READLINE = True
-except ImportError:                    # pragma: no cover - platform dependent
+except ImportError:                    # pragma: no cover - depende del sistema
     _READLINE = False
 
 T = TypeVar("T")
 
-MAX_INPUT_CHARS = 2000      # longer input is REFUSED (not silently cut)
-MAX_RETRIES = 5             # a field is asked at most this many times
+MAX_INPUT_CHARS = 2000      # Si se pasa, se rechaza; no se recorta.
+MAX_RETRIES = 5             # Intentos máximos por campo.
 MARGIN = "  "
 GAUGE_CELLS = 10
 
-# Enum values are English (they match the DB); the screen is Spanish.
+# Los estados se guardan en inglés, pero se muestran en español.
 _STATUS_ES = {"AVAILABLE": "disponible", "INACTIVE": "inactivo",
               "CONFIRMED": "confirmada", "CANCELLED": "cancelada"}
 _PACKAGE_STATUS_ES = {
@@ -59,7 +43,7 @@ _PACKAGE_STATUS_COLOR = {
 _MONTHS_ES = ("ene", "feb", "mar", "abr", "may", "jun",
               "jul", "ago", "sep", "oct", "nov", "dic")
 
-# ---- capabilities of this terminal (read once) ------------------------------------
+# Opciones de color y caracteres según la terminal.
 _COLOR = (sys.stdout.isatty() and "NO_COLOR" not in os.environ
           and os.environ.get("TERM") != "dumb"
           and (os.name != "nt" or "WT_SESSION" in os.environ))
@@ -74,9 +58,9 @@ else:
     _GAUGE_ON, _GAUGE_OFF, _BAR = "#", "-", "|"
 
 
-# ---- text helpers ----------------------------------------------------------------
+# Ayudas para mostrar texto.
 def _paint(code: str, text: str, prompt: bool = False) -> str:
-    """Wrap `text` in an ANSI colour. In a prompt, readline needs the escapes marked."""
+    """Aplica color al texto sin romper la lectura de la terminal."""
     if not _COLOR or not getattr(sys.stdout, "isatty", lambda: False)():
         return text
     start, end = f"\033[{code}m", "\033[0m"
@@ -98,7 +82,7 @@ def accent(text: str, prompt: bool = False) -> str:
 
 
 def safe(value: object) -> str:
-    """Printable copy of any value: control/format characters become '?'."""
+    """Limpia caracteres que podrían alterar la salida de la terminal."""
     return "".join("?" if unicodedata.category(c).startswith("C") else c for c in str(value))
 
 
@@ -109,12 +93,12 @@ def _char_width(char: str) -> int:
 
 
 def _vlen(text: str) -> int:
-    """Width on screen (accents count 1, CJK counts 2)."""
+    """Calcula el ancho real del texto en la terminal."""
     return sum(_char_width(c) for c in text)
 
 
 def _fit(text: str, width: int) -> str:
-    """Cut to `width` screen columns, ending in an ellipsis when something was removed."""
+    """Recorta el texto si no cabe en el ancho disponible."""
     if _vlen(text) <= width:
         return text
     out, used = [], 0
@@ -133,7 +117,7 @@ def _pad(text: str, width: int, right: bool = False) -> str:
 
 
 def width() -> int:
-    """Usable columns: the terminal minus the margin, kept between 60 and 96."""
+    """Calcula el ancho que usamos para mostrar las tablas."""
     return max(60, min(shutil.get_terminal_size((80, 24)).columns - len(MARGIN) * 2, 96))
 
 
@@ -147,14 +131,14 @@ def _day(value: date, with_year: bool = False) -> str:
 
 
 def period(start: date, end: date) -> str:
-    """'10 ene → 17 ene 2027'  (years only where they differ)."""
+    """Muestra el rango de fechas en un formato corto."""
     if start.year == end.year:
         return f"{_day(start)} {_ARROW} {_day(end, True)}"
     return f"{_day(start, True)} {_ARROW} {_day(end, True)}"
 
 
 def gauge(available: int, total: int) -> str:
-    """Seat gauge: ▰▰▰▰▰▱▱▱▱▱. Never shows an empty bar while seats remain."""
+    """Dibuja una barra con los cupos ocupados y disponibles."""
     ratio = available / total if total else 0.0
     filled = GAUGE_CELLS if ratio >= 1 else (max(1, round(ratio * GAUGE_CELLS)) if available else 0)
     code = "32" if ratio > 0.5 else ("33" if ratio > 0.2 else "31")
@@ -162,14 +146,14 @@ def gauge(available: int, total: int) -> str:
 
 
 def _two_sides(left: str, right: str, plain_left: str, plain_right: str) -> str:
-    """`left` ... `right` on one line. The *plain_* copies are used to measure."""
+    """Muestra dos textos alineados en una misma fila."""
     gap = max(2, width() - _vlen(plain_left) - _vlen(plain_right))
     return f"{MARGIN}{left}{' ' * gap}{right}"
 
 
-# ---- output ----------------------------------------------------------------------
+# Salida por pantalla.
 def banner() -> None:
-    """Show the original route-inspired brand header (without emojis)."""
+    """Muestra el encabezado de Viajes Aventura."""
     mark = accent("●") + dim(f"{_LINK}○{_LINK}○") if _UTF8 else "o--o--o"
     print(f"\n{MARGIN}{bold('Viajes Aventura')}   {mark}")
     print(f"{MARGIN}{dim('Sistema de gestión turística')}")
@@ -204,13 +188,13 @@ def info(text: str) -> None:
 
 def table(headers: Sequence[str], rows: Sequence[Sequence[object]], right: Sequence[int] = (),
           max_width: int = 34, dim_rows: Sequence[int] = ()) -> None:
-    """Plain aligned table. `right` = right-aligned columns; `dim_rows` = row indexes to grey out."""
+    """Muestra una tabla alineada y destaca las filas que correspondan."""
     if not rows:
         return
     cells = [[_fit(safe(c), max_width) for c in row] for row in rows]
     widths = [max([_vlen(h)] + [_vlen(r[i]) for r in cells]) for i, h in enumerate(headers)]
     gaps = 2 * (len(widths) - 1)
-    while sum(widths) + gaps > width() and max(widths) > 8:      # narrow terminal: shrink widest
+    while sum(widths) + gaps > width() and max(widths) > 8:      # En terminales angostas, reduce primero la columna más ancha.
         widths[widths.index(max(widths))] -= 1
     cells = [[_fit(c, widths[i]) for i, c in enumerate(r)] for r in cells]
 
@@ -239,7 +223,7 @@ def _days_label(days: int) -> str:
 
 
 def show_packages(items: Sequence[TourPackage], admin: bool = False) -> None:
-    """Show compact travel tickets with status, price, dates, seats and route."""
+    """Muestra paquetes con precio, fechas, estado, cupos e itinerario."""
     if not items:
         info("No hay paquetes para mostrar.")
         return
@@ -287,7 +271,7 @@ def show_packages(items: Sequence[TourPackage], admin: bool = False) -> None:
             info(f"Estado administrativo: {admin_status}")
 
 def show_package_detail(package: TourPackage) -> None:
-    """Present a package ticket with clear seat counts before booking."""
+    """Muestra el resumen del paquete antes de reservar."""
     today = date.today()
     status = package.display_status(today).value
     title(f"Paquete {package.package_id}", _PACKAGE_STATUS_ES[status])
@@ -313,6 +297,61 @@ def show_package_detail(package: TourPackage) -> None:
         print(f"{MARGIN}  {stop.stop_order}. {safe(stop.destination_name)}")
         info(f"     Estadía: {_days_label(stop.stay_days)}  |  Costo: {money(stop.associated_cost)}")
 
+def show_destination_preview(name: str, description: str, location: str, daily_cost: object) -> None:
+    title("Resumen del destino")
+    info(f"Nombre: {safe(name)}")
+    info(f"Descripción: {safe(description)}")
+    info(f"Ubicación: {safe(location)}")
+    info(f"Costo diario: {money(Decimal(str(daily_cost)))}")
+
+def show_destination_changes(current: Destination, changes: Sequence[Tuple[str, object]]) -> None:
+    title("Resumen de modificaciones")
+    info(f"Destino: {safe(current.name)} (ID {current.destination_id})")
+    for label, value in changes:
+        info(f"{label}: {safe(value)}")
+
+def show_package_preview(package: TourPackage) -> None:
+    title("Resumen del nuevo paquete")
+    info(f"Nombre: {safe(package.name)}")
+    info(f"Fechas: {period(package.start_date, package.end_date)}")
+    info(f"Capacidad: {package.total_slots} personas")
+    info(f"Precio por persona: {money(package.total_price)}")
+    print(f"{MARGIN}{bold('Itinerario:')}")
+    for stop in package.stops:
+        info(f"{stop.stop_order}. {safe(stop.destination_name)} - {_days_label(stop.stay_days)}")
+
+def show_booking_summary(package: TourPackage, people: int, total: Decimal) -> None:
+    title("Resumen de reserva")
+    info(f"Paquete: {safe(package.name)}")
+    info(f"Pasajeros: {people}")
+    info(f"Precio por persona: {money(package.total_price)}")
+    info(f"Total de la reserva: {money(total)}")
+    info(f"Cupos disponibles antes: {package.available_slots}")
+    info(f"Cupos disponibles estimados después: {package.available_slots - people}")
+
+def show_package_booking_tracking(package: TourPackage, items: Sequence[Booking]) -> None:
+    title("Seguimiento de reservas por paquete")
+    info(f"Paquete: {safe(package.name)} (ID {package.package_id})")
+    info(f"Estado del viaje: {_PACKAGE_STATUS_ES[package.display_status().value]}")
+    info(f"Fechas: {period(package.start_date, package.end_date)}")
+    info(f"Cupos: {package.available_slots} disponibles de {package.total_slots}")
+    confirmed = [item for item in items if item.status.value == "CONFIRMED"]
+    cancelled = [item for item in items if item.status.value == "CANCELLED"]
+    confirmed_people = sum(item.people_count for item in confirmed)
+    cancelled_people = sum(item.people_count for item in cancelled)
+    info(f"Reservas confirmadas: {len(confirmed)} ({confirmed_people} pasajeros)")
+    info(f"Reservas canceladas: {len(cancelled)} ({cancelled_people} pasajeros históricos)")
+    if items:
+        table(["Reserva", "Cliente", "Pers.", "Total", "Estado", "Fecha"],
+              [[str(item.booking_id), item.client_name, str(item.people_count),
+                money(item.total_price), _STATUS_ES[item.status.value],
+                item.booking_date.strftime("%Y-%m-%d %H:%M")] for item in items],
+              right=(0, 2, 3),
+              dim_rows=[i for i, item in enumerate(items) if item.status.value != "CONFIRMED"])
+    else:
+        info("Este paquete todavía no tiene reservas registradas.")
+
+
 def show_bookings(items: Sequence[Booking]) -> None:
     if not items:
         info("Aún no tienes reservas.")
@@ -329,7 +368,7 @@ def show_bookings(items: Sequence[Booking]) -> None:
 
 
 def show_admin_bookings(items: Sequence[Booking]) -> None:
-    """Administrator view with the client and package names; no sensitive fields."""
+    """Muestra datos de las reservas sin incluir información sensible."""
     if not items:
         info("No hay reservas registradas.")
         return
@@ -342,7 +381,7 @@ def show_admin_bookings(items: Sequence[Booking]) -> None:
 
 
 def menu(heading: str, options: Sequence[str], exit_label: str, who: str = "") -> None:
-    """Render options in one ordered column so every menu is easy to scan."""
+    """Muestra las opciones del menú en una sola columna."""
     title(heading, who)
     for number, label in enumerate(options, 1):
         print(f"{MARGIN}{accent(str(number).rjust(2))}  {safe(label)}")
@@ -363,16 +402,14 @@ def _prompt(label: str) -> str:
 
 
 def ask(label: str, *, allow_zero: bool = False) -> str:
-    """Read one line. Too-long input is refused, never silently truncated.
-
-    EOFError (Ctrl+D / closed stdin) and KeyboardInterrupt (Ctrl+C) are NOT caught
-    here: the caller decides (cancel the form, or leave the program).
-    """
+    """Lee una línea; rechaza entradas demasiado largas sin recortarlas."""
     text = input(_prompt(label))
     if not allow_zero:
         text = _cancel_requested(text)
     if len(text) > MAX_INPUT_CHARS:
         raise ValidationError(m.TOO_LONG.format(field="entrada", max=MAX_INPUT_CHARS))
+    if any(unicodedata.category(c).startswith("C") for c in text):
+        raise ValidationError(m.INVALID_CHARS.format(field="entrada"))
     return text.strip()
 
 
@@ -384,7 +421,7 @@ def ask_secret(label: str) -> str:
 
 
 def _loop(label: str, cleaner: Callable[[str], T], blank_ok: bool) -> Optional[T]:
-    """Ask again ONLY this field until `cleaner` accepts it (max MAX_RETRIES)."""
+    """Vuelve a pedir este campo hasta que el validador lo acepte."""
     for _ in range(MAX_RETRIES):
         try:
             raw = ask(label)
@@ -398,22 +435,30 @@ def _loop(label: str, cleaner: Callable[[str], T], blank_ok: bool) -> Optional[T
 
 def ask_valid(label: str, cleaner: Callable[[str], T]) -> T:
     result = _loop(label, cleaner, blank_ok=False)
-    if result is None:                               # unreachable; keeps the types honest
+    if result is None:                               # Caso que no debería ocurrir, pero se controla igual.
         raise ValidationError(m.TOO_MANY_RETRIES)
     return result
 
 
 def ask_optional(label: str, cleaner: Callable[[str], T]) -> Optional[T]:
-    """Blank answer = None (keep the current value)."""
+    """Si se deja vacío, conserva el valor actual."""
     return _loop(label, cleaner, blank_ok=True)
 
 
 def confirm(question: str) -> bool:
-    return ask(f"{question} [s/N]").lower() in ("s", "si", "sí", "y", "yes")
+    """Pide un sí o no claro. Si se deja vacío, toma No."""
+    for _ in range(MAX_RETRIES):
+        answer = ask(f"{question} [s/N]").strip().casefold()
+        if answer in ("s", "si", "sí", "y", "yes"):
+            return True
+        if answer in ("", "n", "no"):
+            return False
+        error(m.CONFIRM_ANSWER)
+    raise ValidationError(m.TOO_MANY_RETRIES)
 
 
 def new_password(check: Callable[[str], None]) -> str:
-    """Ask twice (a typo here would lock the user out for good) and check strength."""
+    """Pide la contraseña dos veces y revisa que cumpla las reglas."""
     for _ in range(MAX_RETRIES):
         first = ask_secret("Contraseña")
         try:

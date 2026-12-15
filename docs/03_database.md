@@ -1,72 +1,71 @@
-# 03 - Database (physical model v2)
+# Base de datos
 
-Diagram: `diagrams_en/04_physical_db_model_en.drawio`. Scripts: `sql/schema_sqlite.sql` and `sql/schema_mysql.sql`.
+El modelo usa nueve tablas. El diagrama editable está en `diagrams_en/Diagramas_Viajes_Aventura_FINAL.drawio` y los esquemas están en `sql/schema_sqlite.sql` y `sql/schema_mysql.sql`.
 
-```
+## Cómo se relacionan las tablas
+
+```text
 users 1 ──< bookings >── 1 tour_packages 1 ──< package_destinations >── 1 destinations
 ```
 
-| Relation | Rule |
+- Un cliente puede tener varias reservas.
+- Un paquete puede recibir varias reservas.
+- `package_destinations` une paquetes con destinos y guarda el orden de visita.
+- Un destino puede aparecer en varios paquetes.
+
+## Qué guarda cada tabla
+
+- **users:** nombre, correo, hash de contraseña, rol e intentos fallidos de acceso.
+- **destinations:** nombre, descripción, ubicación, costo diario y estado.
+- **tour_packages:** fechas, capacidad total, cupos disponibles, precio por persona y estado administrativo.
+- **package_destinations:** destinos del paquete, orden, días de estadía y costo guardado para esa parada.
+- **bookings:** cliente, paquete, fecha, pasajeros, total y estado de la reserva.
+
+- **departures:** vínculo entre paquete original y oferta fechada, con oferta única.
+- **passengers:** nombre por pasajero y reserva.
+- **booking_stages:** copia de etapas contratadas, clave (booking_id, stop_order).
+- **travel_progress:** eventos con pasajero, reserva, etapa, fecha y administrador; claves foráneas compuestas.
+
+## Estados de paquetes
+
+En la base se guarda solamente el estado administrativo (`ACTIVE` o `INACTIVE`). El programa calcula el estado que muestra en pantalla:
+
+| Estado | Cuándo aparece |
 |---|---|
-| users 1 : 0..* bookings | A client can have many bookings. |
-| tour_packages 1 : 0..* bookings | A package receives many bookings. |
-| tour_packages 1 : 0..* package_destinations | **ON DELETE CASCADE** - stops belong to the package. |
-| destinations 1 : 0..* package_destinations | **ON DELETE RESTRICT** - protects destination rows referenced by package itineraries. |
+| DISPONIBLE | Está activo, aún no sale y tiene cupos. |
+| AGOTADO | Está activo, todavía no sale y no quedan cupos. |
+| EN CURSO | La fecha de hoy está entre la salida y el regreso. |
+| FINALIZADO | La fecha de regreso ya pasó. |
+| INACTIVO | El administrador retiró el paquete. |
 
-## Tables
+## Reglas que cuidan los datos
 
-**users** - `user_id` PK, `name` (≤120), `email` UNIQUE (≤150), `password_hash` (bcrypt), `role` (`ADMIN`/`CLIENT`), `failed_attempts` (≥0), `is_locked` (0/1).
+- Las reservas apuntan a un usuario y a un paquete mediante claves foráneas.
+- Las paradas pertenecen al paquete (`ON DELETE CASCADE`). Los destinos usados por itinerarios están protegidos (`ON DELETE RESTRICT`).
+- Desde los menús no se borran destinos ni paquetes: se desactivan o retiran para conservar su historial.
+- `associated_cost` guarda el costo de cada parada cuando se arma el paquete. Si después cambia el costo diario del destino, el precio del paquete existente no cambia.
+- Al reservar se descuenta la cantidad de pasajeros. Al cancelar se devuelve esa misma cantidad. Cada operación se ejecuta en una transacción.
+- Una reserva conserva el total con el que se creó, aunque más adelante cambien los datos del catálogo.
 
-**destinations** - `destination_id` PK, `name`, `description`, `location` (≤150), `daily_cost` (>0), `status` (`AVAILABLE`/`INACTIVE`).
+## SQLite y MySQL
 
-**tour_packages** - `package_id` PK, `name`, `description`, `start_date`, `end_date` (> start), `total_slots` (>0), `available_slots` (0..total), `total_price` (**price per person**), `status` (`ACTIVE`/`INACTIVE`).
+SQLite se usa por defecto y no necesita un servidor. Guarda importes como `REAL`; el programa los convierte a `Decimal` para hacer los cálculos. MySQL usa `DECIMAL` para los importes y requiere un servidor configurado. Las restricciones `CHECK` requieren MySQL 8.0.16 o superior.
 
-The administrative status is stored. The operational status is calculated in `TourPackage.display_status()` and is not duplicated in the database:
+El código contempla ambos motores, pero la conexión completa con un servidor MySQL todavía debe probarse en ese entorno. Las pruebas automáticas usan bases SQLite temporales.
 
-| Calculated status | Rule |
-|---|---|
-| `INACTIVE` | Administrative status is `INACTIVE`. |
-| `FINALIZADO` | `end_date` is before today. |
-| `EN CURSO` | Today is between `start_date` and `end_date`, inclusive. |
-| `AGOTADO` | The trip has not started and `available_slots` is 0. |
-| `DISPONIBLE` | Active, departure is in the future and seats remain. |
+## Bases creadas con una versión anterior
 
-**package_destinations** - PK (`package_id`, `destination_id`), `stop_order` (>0 and unique within a package), `stay_days` (>0), `associated_cost` (≥0).
+La aplicación puede agregar la columna `tour_packages.status` cuando `DB_AUTO_CREATE=true`. Si la creación automática está desactivada, aplica una sola vez el script correspondiente:
 
-**bookings** - `booking_id` PK, `user_id` FK, `package_id` FK, `booking_date`, `people_count` (>0), `total_price` (>0), `status` (`CONFIRMED`/`CANCELLED`).
+- SQLite: `sql/migrate_package_status_sqlite.sql`
+- MySQL: `sql/migrate_package_status_mysql.sql`
 
-## SQLite vs MySQL
+La migración conserva las reservas y los paquetes existentes. A las filas antiguas les asigna `ACTIVE`; los cupos disponibles determinan si el paquete aparece como agotado.
 
-| Topic | SQLite | MySQL |
-|---|---|---|
-| Foreign keys | `PRAGMA foreign_keys = ON` (the app does it on every connection) | InnoDB (always on) |
-| Text | `TEXT` | `VARCHAR(n)` (a `UNIQUE` text column needs a length in MySQL) |
-| Money | `REAL` (converted to `Decimal` in Python) | `DECIMAL(10,2)` / `DECIMAL(12,2)` |
-| Dates | `TEXT` `YYYY-MM-DD` | `DATE` / `DATETIME` |
-| Booleans | `INTEGER` 0/1 | `TINYINT(1)` |
-| CHECK | always | needs **MySQL 8.0.16+** (older versions ignore CHECK silently) |
+## Seguimiento de reservas
 
-The app converts everything to `Decimal`, `date` and `datetime` when it reads (`repositories.py`), so the rest of the code does not care which engine is used.
+El administrador puede elegir un paquete y consultar las reservas relacionadas. La consulta une `bookings` con `users` y `tour_packages` para mostrar cliente, pasajeros, fecha, importe y estado. También muestra la capacidad y los cupos actuales del paquete. Es un seguimiento administrativo de reservas, no geolocalización GPS.
 
-## Two rules that protect the data
+## Cancelación
 
-1. **Reversible deactivation (FR-05).** The application does not physically delete destinations from its normal menu. `Desactivar destino` sets `status = 'INACTIVE'` and retains the row whether or not it is already used by a package. Old itineraries keep working, and an administrator can later reactivate the same destination and ID. `ON DELETE RESTRICT` remains a database safeguard for destinations referenced by package itineraries.
-2. **Price snapshot.** `package_destinations.associated_cost` saves `daily_cost × stay_days` when the package is created. Later price changes in `destinations` do not change old packages. A booking saves its own `total_price` too.
-
-## Migration from the previous package flag
-
-When `DB_AUTO_CREATE=true`, `Database.init_schema()` adds `tour_packages.status` to an existing database if that column is missing. Previous rows are kept and receive `ACTIVE`; a package with `available_slots = 0` is displayed as `AGOTADO`. The legacy `is_available` column may remain in an existing table, but the application no longer reads or writes it. With `DB_AUTO_CREATE=false`, the administrator must apply the schema migration manually before starting the application.
-
-## Small additions to the diagram
-
-These do not change the design. They only add safety. They are marked **(added)**.
-
-- `CHECK (available_slots <= total_slots)` **(added)**.
-- `CHECK (total_price >= 0)` on packages **(added)**.
-- Length limits on text columns in SQLite (`length(name) BETWEEN 1 AND 120`...) so SQLite behaves like MySQL's `VARCHAR(n)` **(added)**.
-- Indexes on `bookings(user_id)`, `bookings(package_id)`, `package_destinations(destination_id)` **(added)**.
-
-
-## Documentation follow-up
-
-The editable physical database and class diagrams still represent the previous model and must be updated after the code changes are frozen. In particular, replace `tour_packages.is_available` with `tour_packages.status` in the model, and show the calculated operational status as a domain rule rather than another stored database column. The existing `package_destinations.stop_order` field should also remain visible in the physical diagram.
+Solo se puede cancelar una reserva confirmada antes del día de salida. El sistema cambia el estado a `CANCELLED` y devuelve los cupos dentro de la misma transacción. Si falla una de las operaciones, se revierte todo. No hay devolución de dinero porque el sistema no incluye pagos.

@@ -1,7 +1,4 @@
-"""Run:  python -m unittest discover -s tests -v
-
-Uses a temporary SQLite file, so your real data is never touched.
-"""
+"""Pruebas generales con una base SQLite temporal."""
 import sys
 import tempfile
 import unittest
@@ -20,10 +17,10 @@ from travel_adventure.data.database import Database           # noqa: E402
 from travel_adventure.models import DestinationStatus  # noqa: E402
 import travel_adventure.security as passwords                      # noqa: E402
 
-passwords.BCRYPT_ROUNDS = 4          # tests only: bcrypt cost 4 instead of 12 (much faster)
+passwords.BCRYPT_ROUNDS = 4          # En pruebas usamos un costo menor para que termine rápido.
 
 GOOD_PASSWORD = "Secret123"
-ADMIN_PASSWORD = "SecretAdmin123"      # admins need 12+ characters
+ADMIN_PASSWORD = "SecretAdmin123"      # La clave del administrador exige al menos 12 caracteres.
 
 
 def make_settings(folder: Path) -> Settings:
@@ -41,7 +38,7 @@ class BaseCase(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    # helpers
+    # Ayudas para preparar los casos de prueba.
     def admin_login(self):
         self.s.auth.create_admin("Admin", "admin@viajes.cl", ADMIN_PASSWORD)
         self.s.auth.login("admin@viajes.cl", ADMIN_PASSWORD)
@@ -76,7 +73,7 @@ class AuthTests(BaseCase):
     def test_duplicate_email_rejected(self):
         self.s.auth.register_user("Ana", "ana@mail.com", GOOD_PASSWORD)
         with self.assertRaises(BusinessRuleError):
-            self.s.auth.register_user("Ana 2", "ANA@mail.com", GOOD_PASSWORD)
+            self.s.auth.register_user("Ana María", "ANA@mail.com", GOOD_PASSWORD)
 
     def test_bad_input_rejected(self):
         bad = [("", "a@b.cl", GOOD_PASSWORD), ("Ana", "no-email", GOOD_PASSWORD),
@@ -142,7 +139,7 @@ class PermissionTests(BaseCase):
     def test_admin_cannot_book(self):
         pkg = self.make_package()
         with self.assertRaises(PermissionDeniedError):
-            self.s.bookings.make_booking(pkg.package_id, 1)
+            self.s.bookings.make_booking(pkg.package_id, 1, ['Ana'])
 
 
 class DestinationTests(BaseCase):
@@ -231,18 +228,18 @@ class PackageTests(BaseCase):
 
 class BookingTests(BaseCase):
     def test_three_slots_scenario(self):
-        """Ana books 2 -> 1 left. Pedro asks 2 -> refused. Then 1 person -> OK -> 0 left."""
+        """Ana reserva dos cupos; Pedro no alcanza a reservar dos, pero sí uno."""
         pkg = self.make_package(slots=3)
         self.client_login("ana@mail.com", "Ana")
-        b1 = self.s.bookings.make_booking(pkg.package_id, 2)
+        b1 = self.s.bookings.make_booking(pkg.package_id, 2, ['Ana', 'Ana'])
         self.assertEqual(b1.total_price, Decimal("462.00"))
         self.client_login("pedro@mail.com", "Pedro")
         with self.assertRaises(BusinessRuleError):
-            self.s.bookings.make_booking(pkg.package_id, 2)
-        self.s.bookings.make_booking(pkg.package_id, 1)
+            self.s.bookings.make_booking(pkg.package_id, 2, ['Ana', 'Ana'])
+        self.s.bookings.make_booking(pkg.package_id, 1, ['Ana'])
         self.assertEqual(self.s.packages.list_bookable(), [])      # no slots left
         with self.assertRaises(BusinessRuleError):
-            self.s.bookings.make_booking(pkg.package_id, 1)
+            self.s.bookings.make_booking(pkg.package_id, 1, ['Ana'])
 
     def test_invalid_people_and_ids(self):
         pkg = self.make_package(slots=20)
@@ -251,14 +248,14 @@ class BookingTests(BaseCase):
             with self.subTest(people=people), self.assertRaises(ValidationError):
                 self.s.bookings.make_booking(pkg.package_id, people)
         with self.assertRaises(NotFoundError):
-            self.s.bookings.make_booking(9999, 1)
+            self.s.bookings.make_booking(9999, 1, ['Ana'])
         with self.assertRaises(ValidationError):
-            self.s.bookings.make_booking("1; DROP TABLE users", 1)
+            self.s.bookings.make_booking("1; DROP TABLE users", 1, ['Ana'])
 
     def test_history_is_private_and_survives_restart(self):
         pkg = self.make_package()
         self.client_login("ana@mail.com", "Ana")
-        self.s.bookings.make_booking(pkg.package_id, 1)
+        self.s.bookings.make_booking(pkg.package_id, 1, ['Ana'])
         self.client_login("pedro@mail.com", "Pedro")
         self.assertEqual(self.s.bookings.get_booking_history(), [])   # cannot see Ana's
         restarted = build_services(self.settings)
@@ -270,7 +267,7 @@ class BookingTests(BaseCase):
     def test_old_booking_keeps_price_when_destination_changes(self):
         pkg = self.make_package()
         self.client_login()
-        booking = self.s.bookings.make_booking(pkg.package_id, 1)
+        booking = self.s.bookings.make_booking(pkg.package_id, 1, ['Ana'])
         self.admin_login_again()
         self.s.destinations.modify(pkg.stops[0].destination_id, daily_cost="999")
         self.client_login()
@@ -283,7 +280,7 @@ class BookingTests(BaseCase):
 
 class IntegrityTests(BaseCase):
     def test_database_rejects_bad_rows_directly(self):
-        """Even code that skips the services cannot break the rules."""
+        """La base también debe rechazar datos inválidos si se saltan los servicios."""
         from travel_adventure.exceptions import IntegrityViolation
         db = Database(self.settings)
         bad_statements = [

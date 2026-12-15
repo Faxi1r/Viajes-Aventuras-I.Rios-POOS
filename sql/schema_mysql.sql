@@ -1,11 +1,11 @@
--- Viajes Aventura - physical model v2 (MySQL 8.0.16+ because of CHECK constraints).
--- Create the database first:  CREATE DATABASE viajes_aventura CHARACTER SET utf8mb4;
+-- Esquema de Viajes Aventura para MySQL 8.0.16 o superior.
+-- Crea primero la base de datos con juego de caracteres utf8mb4.
 
 CREATE TABLE IF NOT EXISTS users (
     user_id         INT AUTO_INCREMENT PRIMARY KEY,
     name            VARCHAR(120) NOT NULL,
     email           VARCHAR(150) NOT NULL UNIQUE,
-    password_hash   VARCHAR(255) NOT NULL,                  -- bcrypt hash only
+    password_hash   VARCHAR(255) NOT NULL,                  -- Solo se guarda el hash de bcrypt.
     role            VARCHAR(10)  NOT NULL,
     failed_attempts INT          NOT NULL DEFAULT 0,
     is_locked       TINYINT(1)   NOT NULL DEFAULT 0,
@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS tour_packages (
     end_date        DATE          NOT NULL,
     total_slots     INT           NOT NULL,
     available_slots INT           NOT NULL,
-    total_price     DECIMAL(12,2) NOT NULL,                 -- price per person
+    total_price     DECIMAL(12,2) NOT NULL,                 -- Precio por persona.
     status          VARCHAR(10)   NOT NULL DEFAULT 'ACTIVE',
     CONSTRAINT chk_pkg_desc   CHECK (CHAR_LENGTH(description) BETWEEN 1 AND 1000),
     CONSTRAINT chk_pkg_dates  CHECK (end_date > start_date),
@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS tour_packages (
 CREATE TABLE IF NOT EXISTS package_destinations (
     package_id      INT           NOT NULL,
     destination_id  INT           NOT NULL,
-    stop_order      INT           NOT NULL,                     -- visit order: 1, 2, 3...
+    stop_order      INT           NOT NULL,                     -- Orden de visita: 1, 2, 3...
     stay_days       INT           NOT NULL,
     associated_cost DECIMAL(12,2) NOT NULL,
     PRIMARY KEY (package_id, destination_id),
@@ -76,4 +76,39 @@ CREATE TABLE IF NOT EXISTS bookings (
     CONSTRAINT chk_bk_status CHECK (status IN ('CONFIRMED','CANCELLED')),
     INDEX idx_bookings_user (user_id),
     INDEX idx_bookings_package (package_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS departures (
+    departure_id INT AUTO_INCREMENT PRIMARY KEY,
+    template_package_id INT NOT NULL,
+    offer_package_id INT NOT NULL UNIQUE,
+    FOREIGN KEY (template_package_id) REFERENCES tour_packages(package_id),
+    FOREIGN KEY (offer_package_id) REFERENCES tour_packages(package_id)
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS passengers (
+    passenger_id INT AUTO_INCREMENT PRIMARY KEY,
+    booking_id INT NOT NULL,
+    name VARCHAR(120) NOT NULL CHECK (CHAR_LENGTH(name) BETWEEN 1 AND 120),
+    UNIQUE (passenger_id, booking_id),
+    FOREIGN KEY (booking_id) REFERENCES bookings(booking_id)
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS booking_stages (
+    booking_id INT NOT NULL,
+    stop_order INT NOT NULL CHECK (stop_order BETWEEN 1 AND 20),
+    destination_name VARCHAR(120) NOT NULL,
+    stay_days INT NOT NULL CHECK (stay_days BETWEEN 1 AND 60),
+    PRIMARY KEY (booking_id, stop_order),
+    FOREIGN KEY (booking_id) REFERENCES bookings(booking_id)
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS travel_progress (
+    progress_id INT AUTO_INCREMENT PRIMARY KEY,
+    passenger_id INT NOT NULL,
+    booking_id INT NOT NULL,
+    stop_order INT NOT NULL,
+    status VARCHAR(12) NOT NULL CHECK (status IN ('PENDING','IN_PROGRESS','COMPLETED')),
+    changed_at DATETIME NOT NULL,
+    admin_id INT NOT NULL,
+    FOREIGN KEY (passenger_id, booking_id) REFERENCES passengers(passenger_id, booking_id),
+    FOREIGN KEY (booking_id, stop_order) REFERENCES booking_stages(booking_id, stop_order),
+    FOREIGN KEY (admin_id) REFERENCES users(user_id)
 ) ENGINE=InnoDB;

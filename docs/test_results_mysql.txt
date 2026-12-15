@@ -1,0 +1,12 @@
+Transcripción de la captura del estudiante, 14/12/2026 (no es una nueva ejecución).
+test_concurrent_failed_login ... ok
+test_double_cancel ... ok
+test_duplicate_departure ... ok
+test_duplicate_progress ... ok
+test_duplicate_registration ... ok
+test_last_seats ... ok
+test_rollback_passenger_failure ... ok
+test_departure_and_progress_persist ... ok
+test_validation ... ok
+Ran 9 tests in 3.990s
+OK

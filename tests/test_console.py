@@ -1,4 +1,5 @@
-"""Regression tests for the original terminal style and clearer navigation."""
+"""Pruebas de presentación y formato de la consola."""
+
 import io
 import sys
 import unittest

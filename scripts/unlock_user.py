@@ -1,9 +1,4 @@
-"""Unlock an account locked by too many failed logins.
-
-    python scripts/unlock_user.py
-
-Operator tool: it needs access to the machine and the .env, so it is not in the menu.
-"""
+"""Desbloquea una cuenta desde la máquina donde corre el sistema."""
 import sys
 from pathlib import Path
 

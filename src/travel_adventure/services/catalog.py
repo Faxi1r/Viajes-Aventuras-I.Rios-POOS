@@ -1,4 +1,4 @@
-"""Use cases for destination and tour-package catalog management."""
+"""Reglas para administrar destinos y paquetes turísticos."""
 import logging
 from datetime import date
 from decimal import Decimal
@@ -39,7 +39,7 @@ class DestinationService:
         return destination
 
     def get(self, destination_id: Raw) -> Destination:
-        """One destination, whatever its status (admin only: used by the edit form)."""
+        """Busca un destino para el formulario de administración."""
         self.session.require_role(Role.ADMIN)
         dest_id = v.clean_int(destination_id, "id", 1, config.MAX_ID)
         with self.db.transaction() as conn:
@@ -52,7 +52,7 @@ class DestinationService:
                description: Optional[object] = None, location: Optional[object] = None,
                daily_cost: Optional[object] = None,
                status: Optional[DestinationStatus] = None) -> Destination:
-        """Change only the fields that are not None."""
+        """Actualiza solo los campos que recibieron un valor."""
         self.session.require_role(Role.ADMIN)
         dest_id = v.clean_int(destination_id, "id", 1, config.MAX_ID)
         if status is not None and not isinstance(status, DestinationStatus):
@@ -79,7 +79,7 @@ class DestinationService:
         return d
 
     def reactivate(self, destination_id: Raw) -> Destination:
-        """Restore a previously deactivated destination without changing its ID."""
+        """Reactiva el destino sin cambiar su ID."""
         self.session.require_role(Role.ADMIN)
         dest_id = v.clean_int(destination_id, "id", 1, config.MAX_ID)
         with self.db.transaction() as conn:
@@ -94,11 +94,7 @@ class DestinationService:
         return destination
 
     def deactivate(self, destination_id: Raw) -> Destination:
-        """Deactivate a destination reversibly instead of deleting its row.
-
-        Existing package itineraries keep their destination reference, and an
-        administrator can restore the same record later.
-        """
+        """Desactiva el destino sin borrar sus datos ni romper itinerarios anteriores."""
         self.session.require_role(Role.ADMIN)
         dest_id = v.clean_int(destination_id, "id", 1, config.MAX_ID)
         with self.db.transaction() as conn:
@@ -113,18 +109,18 @@ class DestinationService:
         return destination
 
     def list_inactive(self) -> List[Destination]:
-        """Admin-only list of destinations that can be reactivated."""
+        """Lista solo los destinos que están inactivos."""
         self.session.require_role(Role.ADMIN)
         with self.db.transaction() as conn:
             return self.repo.list_inactive(conn)
 
     def list_available(self) -> List[Destination]:
-        """Public list: only AVAILABLE destinations."""
+        """Lista de destinos que se pueden usar en paquetes nuevos."""
         with self.db.transaction() as conn:
             return self.repo.list_all(conn, only_available=True)
 
     def list_all(self) -> List[Destination]:
-        """Admin list: every destination, including INACTIVE ones."""
+        """Lista administrativa, incluidos los destinos inactivos."""
         self.session.require_role(Role.ADMIN)
         with self.db.transaction() as conn:
             return self.repo.list_all(conn, only_available=False)
@@ -135,11 +131,10 @@ class PackageService:
                  destinations: DestinationRepository, session: Session):
         self.db, self.packages, self.destinations, self.session = db, packages, destinations, session
 
-    def create_package(self, name: object, description: object, start_date: object,
+    def _build_package(self, conn, name: object, description: object, start_date: object,
                        end_date: object, total_slots: Raw,
                        stops: Sequence[Tuple[Raw, Raw]]) -> TourPackage:
-        """Create a package; stops are (destination_id, stay_days) in visit order."""
-        self.session.require_role(Role.ADMIN)
+        """Arma y valida un paquete sin guardarlo todavía."""
         pairs = v.validate_stops_input(stops)
         slots = v.clean_int(total_slots, "cupos", 1, config.MAX_SLOTS_PER_PACKAGE)
         package = TourPackage(
@@ -147,38 +142,53 @@ class PackageService:
             description=v.clean_text(description, "descripción", config.DESCRIPTION_MAX),
             start_date=v.clean_date(start_date, "fecha de inicio"),
             end_date=v.clean_date(end_date, "fecha de fin"),
-            total_slots=slots,
-            available_slots=slots,
-            status=PackageStatus.ACTIVE)
+            total_slots=slots, available_slots=slots, status=PackageStatus.ACTIVE)
+        if self.packages.name_exists(conn, package.name):
+            raise BusinessRuleError(m.PACKAGE_NAME_TAKEN)
+        for dest_id, days in pairs:
+            destination = self.destinations.get_by_id(conn, dest_id, lock=True)
+            if destination is None:
+                raise NotFoundError(m.DESTINATION_NOT_FOUND)
+            if not destination.is_available:
+                raise BusinessRuleError(m.DESTINATION_NOT_AVAILABLE.format(name=destination.name))
+            package.add_destination(destination, days)
+        package.total_price = package.calculate_cost()
+        v.validate_package(package)
+        return package
 
+    def preview_package(self, name: object, description: object, start_date: object,
+                        end_date: object, total_slots: Raw,
+                        stops: Sequence[Tuple[Raw, Raw]]) -> TourPackage:
+        """Calcula y valida la vista previa sin guardar el paquete."""
+        self.session.require_role(Role.ADMIN)
         with self.db.transaction() as conn:
-            if self.packages.name_exists(conn, package.name):
-                raise BusinessRuleError(m.PACKAGE_NAME_TAKEN)
-            for dest_id, days in pairs:
-                destination = self.destinations.get_by_id(conn, dest_id, lock=True)
-                if destination is None:
-                    raise NotFoundError(m.DESTINATION_NOT_FOUND)
-                if not destination.is_available:
-                    raise BusinessRuleError(m.DESTINATION_NOT_AVAILABLE.format(name=destination.name))
-                package.add_destination(destination, days)
-            package.total_price = package.calculate_cost()
-            v.validate_package(package)
+            return self._build_package(conn, name, description, start_date, end_date,
+                                       total_slots, stops)
+
+    def create_package(self, name: object, description: object, start_date: object,
+                       end_date: object, total_slots: Raw,
+                       stops: Sequence[Tuple[Raw, Raw]]) -> TourPackage:
+        """Crea un paquete y guarda sus destinos en orden de visita."""
+        self.session.require_role(Role.ADMIN)
+        with self.db.transaction() as conn:
+            package = self._build_package(conn, name, description, start_date, end_date,
+                                          total_slots, stops)
             package.package_id = self.packages.add(conn, package)
         log.info("Package created: id=%s price=%s", package.package_id, package.total_price)
         return package
 
     def list_public(self) -> List[TourPackage]:
-        """Visitor/client catalogue: active trips that have not finished."""
+        """Catálogo público: paquetes activos que no han terminado."""
         with self.db.transaction() as conn:
             return self.packages.list_public(conn, date.today())
 
     def list_bookable(self) -> List[TourPackage]:
-        """Compatibility/use-case query for packages that can currently be reserved."""
+        """Comprueba si un paquete todavía se puede reservar."""
         with self.db.transaction() as conn:
             return self.packages.list_bookable(conn, date.today())
 
     def list_all(self) -> List[TourPackage]:
-        """Administrator-only view including inactive, sold-out and finished packages."""
+        """Lista administrativa con todos los estados de paquetes."""
         self.session.require_role(Role.ADMIN)
         with self.db.transaction() as conn:
             return self.packages.list_all(conn)
@@ -223,7 +233,7 @@ class PackageService:
         return self.change_status(package_id, PackageStatus.INACTIVE)
 
     def has_bookings(self, package_id: Raw) -> bool:
-        """Admin-only helper for the edit form; includes cancelled history records."""
+        """Consulta el historial para aplicar las reglas de edición."""
         self.session.require_role(Role.ADMIN)
         pid = v.clean_int(package_id, "paquete", 1, config.MAX_ID)
         with self.db.transaction() as conn:
@@ -239,13 +249,7 @@ class PackageService:
                        end_date: Optional[object] = None,
                        total_slots: Optional[Raw] = None,
                        stops: Optional[Sequence[Tuple[Raw, Raw]]] = None) -> TourPackage:
-        """Modify a package without rewriting facts stored in booking history.
-
-        If booking history exists, the package name, dates and itinerary are
-        frozen. Description and capacity can still be changed, but capacity
-        cannot fall below the number of confirmed people. A trip that has
-        already started cannot have its schedule or capacity modified.
-        """
+        """Modifica el paquete sin alterar datos que ya quedaron ligados a reservas."""
         self.session.require_role(Role.ADMIN)
         pid = v.clean_int(package_id, "paquete", 1, config.MAX_ID)
         cleaned_stops = v.validate_stops_input(stops) if stops is not None else None
@@ -282,8 +286,7 @@ class PackageService:
                 raise BusinessRuleError(
                     m.PACKAGE_CAPACITY_BELOW_BOOKED.format(people=confirmed_people))
 
-            # Keep capacity consistent with confirmed reservations if an older
-            # database contains a stale available_slots value.
+            # Recalcula cupos por si la base antigua tenía un valor desactualizado.
             expected_available = package.total_slots - confirmed_people
             if package.available_slots != expected_available:
                 package.available_slots = expected_available

@@ -1,8 +1,4 @@
-"""Insert a small, repeatable catalogue for demonstrations.
-
-Run explicitly with: python scripts/seed_demo.py
-The script never deletes user data and skips demo records that already exist.
-"""
+"""Carga destinos y paquetes de ejemplo. Se puede ejecutar más de una vez."""
 import sys
 from datetime import date, timedelta
 from decimal import Decimal

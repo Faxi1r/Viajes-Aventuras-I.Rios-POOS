@@ -1,7 +1,4 @@
-"""Tests for review round 3 (docs/07_review_v3.md): each name says the bug it proves is gone.
-
-Run:  python -m unittest discover -s tests -v
-"""
+"""Pruebas de configuración, acceso y comportamiento de la terminal."""
 import io
 import os
 import sys
@@ -26,7 +23,7 @@ from travel_adventure.presentation.menus import ConsoleApp               # noqa:
 
 
 def _expire(case: BaseCase, package_id: int) -> None:
-    """Make a package look like it started two days ago (the service never allows creating one)."""
+    """Deja el paquete como si hubiera comenzado hace dos días."""
     with Database(case.settings).transaction() as conn:
         conn.execute("UPDATE tour_packages SET start_date = ?, end_date = ? WHERE package_id = ?",
                      ((date.today() - timedelta(days=2)).isoformat(),
@@ -52,7 +49,7 @@ class QuoteTests(BaseCase):
         self.client_login()
         quoted = self.s.bookings.quote(pkg.package_id, 2)
         self.assertEqual(self.s.packages.list_bookable()[0].available_slots, 5)   # nothing taken
-        self.assertEqual(self.s.bookings.make_booking(pkg.package_id, 2).total_price, quoted)
+        self.assertEqual(self.s.bookings.make_booking(pkg.package_id, 2, ['Ana', 'Ana']).total_price, quoted)
 
     def test_quote_applies_the_same_rules_as_booking(self):
         pkg = self.make_package(slots=2)
@@ -129,11 +126,11 @@ class TerminalSafetyTests(BaseCase):
         self.s.auth.register_user("Ana", "ana@mail.com", GOOD_PASSWORD)
         out = io.StringIO()
         with mock.patch("builtins.input", side_effect=["3", "ana@mail.com", "1", str(pkg.package_id),
-                                                       "s", "2", "s", "2", "0", "0"]), \
+                                                       "s", "2", "Ana", "Pedro", "s", "2", "1", "0", "0", "0"]), \
              mock.patch("getpass.getpass", side_effect=[GOOD_PASSWORD]), redirect_stdout(out):
             ConsoleApp(self.s).run()
         text = out.getvalue()
-        self.assertIn("Reserva 1 confirmada. Total: $462.00", text)  # (3*50 + 2*40.50) * 2 people
+        self.assertIn("Reserva 1 confirmada. Total de la reserva: $462.00", text)  # (3*50 + 2*40.50) * 2 people
         self.assertNotIn("?1 activa", text)                           # newline must not become '?'
         self.assertIn("1 activa", text)
 

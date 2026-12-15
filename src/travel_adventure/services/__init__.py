@@ -1,1 +1,1 @@
-"""Application use cases, grouped by business area."""
+"""Servicios separados por área del sistema."""

@@ -1,4 +1,4 @@
-"""Start the program:  python main.py"""
+"""Punto de entrada de la aplicación."""
 import logging
 import sys
 from pathlib import Path

@@ -1,8 +1,4 @@
-"""Core entities, enums and money helpers for Viajes Aventura.
-
-This module contains data structures and small domain rules. It does not read
-from the terminal or execute SQL.
-"""
+"""Clases principales, estados y cálculos de dinero."""
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -14,7 +10,7 @@ from typing import Any, List, Optional
 from .security import verify_password
 
 
-# ---- Enums ----------------------------------------------------------------------
+# Estados y roles.
 class Role(str, Enum):
     ADMIN = "ADMIN"
     CLIENT = "CLIENT"
@@ -26,13 +22,13 @@ class DestinationStatus(str, Enum):
 
 
 class PackageStatus(str, Enum):
-    """Administrative publication status stored in the database."""
+    """Estado que el administrador guarda en la base de datos."""
     ACTIVE = "ACTIVE"
     INACTIVE = "INACTIVE"
 
 
 class PackageDisplayStatus(str, Enum):
-    """Operational status calculated from publication, dates and remaining seats."""
+    """Estado que se calcula con fechas, publicación y cupos."""
     AVAILABLE = "AVAILABLE"
     SOLD_OUT = "SOLD_OUT"
     IN_PROGRESS = "IN_PROGRESS"
@@ -45,13 +41,13 @@ class BookingStatus(str, Enum):
     CANCELLED = "CANCELLED"
 
 
-# ---- Money helpers --------------------------------------------------------------
+# Funciones para manejar importes.
 TWO_PLACES = Decimal("0.01")
 _MONEY_TEXT_RE = re.compile(r"[0-9]{1,15}(?:\.[0-9]{1,2})?", re.ASCII)
 
 
 def to_money(value: object) -> Decimal:
-    """Convert internal values to Decimal rounded to two decimal places."""
+    """Convierte un importe a dos decimales."""
     try:
         number = Decimal(str(value).strip())
     except (InvalidOperation, ValueError):
@@ -62,14 +58,14 @@ def to_money(value: object) -> Decimal:
 
 
 def parse_money(value: object) -> Decimal:
-    """Strictly parse untrusted monetary text (digits and optional decimal part)."""
+    """Lee un importe sin aceptar texto extra ni redondeos ocultos."""
     text = str(value).strip()
     if not _MONEY_TEXT_RE.fullmatch(text):
         raise ValueError("bad money format")
     return Decimal(text).quantize(TWO_PLACES)
 
 
-# ---- User entities --------------------------------------------------------------
+# Usuarios.
 @dataclass
 class User(ABC):
     name: str
@@ -82,11 +78,11 @@ class User(ABC):
     @property
     @abstractmethod
     def role(self) -> Role:
-        """Role stored in users.role."""
+        """Rol guardado en users.role."""
 
     @property
     def uid(self) -> int:
-        """The database id. Fails loudly if the user was never saved."""
+        """Devuelve el ID; falla si el usuario todavía no se guardó."""
         if self.user_id is None:
             raise ValueError("user has no id yet")
         return self.user_id
@@ -108,7 +104,7 @@ class Admin(User):
 
 
 def user_from_role(role: str, **fields: Any) -> User:
-    """Build the right subclass from users.role."""
+    """Crea Client o Admin según el rol de la base de datos."""
     if role == Role.ADMIN.value:
         return Admin(**fields)
     if role == Role.CLIENT.value:
@@ -116,7 +112,7 @@ def user_from_role(role: str, **fields: Any) -> User:
     raise ValueError("unknown role")
 
 
-# ---- Destination entity ---------------------------------------------------------
+# Destinos.
 @dataclass
 class Destination:
     name: str
@@ -131,14 +127,14 @@ class Destination:
         return self.status == DestinationStatus.AVAILABLE
 
     def deactivate(self) -> None:
-        """Hide the destination from new packages while retaining its record."""
+        """Lo saca de los paquetes nuevos, pero conserva el registro."""
         self.status = DestinationStatus.INACTIVE
 
 
-# ---- Tour package entities ------------------------------------------------------
+# Paquetes e itinerarios.
 @dataclass
 class PackageDestination:
-    """One stop of a package: destination, days, cost and visit order."""
+    """Una parada del itinerario y sus datos."""
     destination_id: int
     stay_days: int
     associated_cost: Decimal
@@ -163,7 +159,7 @@ class TourPackage:
     stops: List[PackageDestination] = field(default_factory=list)
 
     def add_destination(self, destination: Destination, days: int) -> None:
-        """Add an available destination that is not already in the package."""
+        """Agrega un destino activo que no esté repetido."""
         if not destination.is_available:
             raise ValueError("destination not available")
         if any(stop.destination_id == destination.destination_id for stop in self.stops):
@@ -175,7 +171,7 @@ class TourPackage:
             destination.destination_id, days, cost, len(self.stops) + 1, destination.name))
 
     def calculate_cost(self) -> Decimal:
-        """Price per person = sum of all stop costs."""
+        """Suma el costo de cada parada para obtener el precio por persona."""
         return to_money(sum((stop.get_cost() for stop in self.stops), Decimal("0")))
 
     @property
@@ -183,7 +179,7 @@ class TourPackage:
         return self.status == PackageStatus.ACTIVE
 
     def display_status(self, today: Optional[date] = None) -> PackageDisplayStatus:
-        """Calculate the operational status; only ACTIVE/INACTIVE is persisted."""
+        """Calcula si está disponible, agotado, en curso o finalizado."""
         today = today or date.today()
         if not self.is_active:
             return PackageDisplayStatus.INACTIVE
@@ -196,7 +192,7 @@ class TourPackage:
         return PackageDisplayStatus.AVAILABLE
 
     def can_book(self, today: Optional[date] = None) -> bool:
-        """A package is bookable only before departure and while published with seats."""
+        """Se puede reservar si está publicado, no ha salido y tiene cupos."""
         today = today or date.today()
         return (self.is_active and self.start_date > today
                 and self.end_date >= today and self.available_slots > 0)
@@ -205,7 +201,7 @@ class TourPackage:
         return self.can_book(today) and 0 < people <= self.available_slots
 
     def take_slots(self, people: int) -> None:
-        """In-memory update only; administrative status never changes when sold out."""
+        """Descuenta cupos en el objeto; no cambia el estado publicado."""
         if not self.check_availability(people):
             raise ValueError("not enough slots")
         self.available_slots -= people
@@ -215,7 +211,7 @@ class TourPackage:
         return (self.end_date - self.start_date).days
 
 
-# ---- Booking entity -------------------------------------------------------------
+# Reservas.
 @dataclass
 class Booking:
     user_id: int
@@ -225,9 +221,39 @@ class Booking:
     booking_date: datetime
     status: BookingStatus = BookingStatus.CONFIRMED
     booking_id: Optional[int] = None
-    package_name: str = ""  # filled when reading history (JOIN)
-    client_name: str = ""   # filled for the administrator's booking list
+    package_name: str = ""  # Se completa al consultar el historial.
+    client_name: str = ""   # Se usa en el listado de reservas del administrador.
 
     @staticmethod
     def calculate_total(unit_price: Decimal, people: int) -> Decimal:
         return to_money(unit_price * people)
+
+
+class TravelStageStatus(str, Enum):
+    PENDING = "PENDING"
+    IN_PROGRESS = "IN_PROGRESS"
+    COMPLETED = "COMPLETED"
+
+
+@dataclass(frozen=True)
+class Passenger:
+    passenger_id: int
+    booking_id: int
+    name: str
+
+
+@dataclass(frozen=True)
+class Departure:
+    departure_id: int
+    template_package_id: int
+    offer_package_id: int
+
+
+@dataclass(frozen=True)
+class TravelProgress:
+    passenger_id: int
+    booking_id: int
+    stop_order: int
+    status: TravelStageStatus
+    changed_at: datetime
+    admin_id: int

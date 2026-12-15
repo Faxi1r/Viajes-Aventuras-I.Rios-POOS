@@ -1,10 +1,4 @@
-"""DataValidator (class diagram: ValidadorDatos) - NFR-02.
-
-Rule of this module: input from a person is `object` (untrusted, may be str or
-anything). A `clean_*` function either returns a value of the RIGHT type or
-raises ValidationError with a Spanish message. After `clean_*`, the types are
-trustworthy ("parse, don't validate").
-"""
+"""Validaciones para los datos que llegan desde los formularios."""
 import re
 import unicodedata
 from datetime import date, datetime, timedelta
@@ -12,40 +6,39 @@ from decimal import Decimal
 from typing import Iterable, List, Optional, Tuple, Union
 
 from . import config, messages as m
-from .models import (Booking, Destination, DestinationStatus, PackageStatus,
-                     TourPackage, User, parse_money)
+from .models import (Booking, BookingStatus, Destination, DestinationStatus,
+                     PackageDestination, PackageStatus, Role, TourPackage, User, parse_money)
 from .exceptions import ValidationError
 
-Raw = Union[str, int]      # what a service receives from the outside, before validation
+Raw = Union[str, int]  # Datos que llegan de un formulario o servicio.
 
 _LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
 EMAIL_RE = re.compile(rf"[A-Za-z0-9._%+\-]{{1,64}}@(?:{_LABEL}\.)+[A-Za-z]{{2,}}", re.ASCII)
 _INT_RE = re.compile(r"-?[0-9]{1,18}", re.ASCII)
 
 
-# ---- small building blocks ---------------------------------------------------
+# Funciones pequeñas que usan los formularios y servicios.
 def clean_text(value: object, field: str, max_len: int, required: bool = True) -> str:
-    """Trim, check length and reject control / invisible / bidi characters."""
-    text = "" if value is None else str(value).strip()
+    """Limpia el texto y rechaza valores vacíos, largos o con caracteres raros."""
+    if value is not None and not isinstance(value, str):
+        raise ValidationError(m.INVALID_CHARS.format(field=field))
+    if value is not None and any(unicodedata.category(c).startswith("C") for c in value):
+        raise ValidationError(m.INVALID_CHARS.format(field=field))
+    text = "" if value is None else value.strip()
     if not text:
         if required:
             raise ValidationError(m.REQUIRED.format(field=field))
         return ""
     if len(text) > max_len:
         raise ValidationError(m.TOO_LONG.format(field=field, max=max_len))
-    # Unicode category "C*" = control (\x00, \x7f), format (zero-width, U+202E bidi), unassigned...
+    # Rechaza controles y caracteres invisibles o de dirección engañosa.
     if any(unicodedata.category(c).startswith("C") for c in text):
         raise ValidationError(m.INVALID_CHARS.format(field=field))
     return text
 
 
 def clean_name(value: object, field: str, max_len: int) -> str:
-    """Normalize a display name so duplicate checks are consistent.
-
-    Names keep their original case, but Unicode is normalized and repeated
-    whitespace is collapsed. This avoids values such as ``"La  Serena"`` and
-    ``" La Serena "`` being treated as different names.
-    """
+    """Normaliza el nombre para comparar duplicados sin mirar mayúsculas ni espacios."""
     text = clean_text(value, field, max_len)
     text = " ".join(unicodedata.normalize("NFC", text).split())
     if len(text) > max_len:
@@ -53,11 +46,34 @@ def clean_name(value: object, field: str, max_len: int) -> str:
     return text
 
 
+def clean_person_name(value: object, field: str = "nombre",
+                     max_len: int = config.NAME_MAX) -> str:
+    """Valida nombres de personas; permite letras, espacios, guiones y apóstrofos."""
+    text = " ".join(unicodedata.normalize("NFC", clean_text(value, field, max_len)).split())
+    parts = re.split(r"[ '’\-]", text)
+    if not parts or any(not part for part in parts):
+        raise ValidationError(m.INVALID_PERSON_NAME.format(field=field))
+    for part in parts:
+        has_letter = False
+        previous_was_letter = False
+        for char in part:
+            category = unicodedata.category(char)
+            if category.startswith("L"):
+                has_letter = True
+                previous_was_letter = True
+            elif category.startswith("M") and previous_was_letter:
+                continue
+            else:
+                raise ValidationError(m.INVALID_PERSON_NAME.format(field=field))
+        if not has_letter:
+            raise ValidationError(m.INVALID_PERSON_NAME.format(field=field))
+    return text
+
 def clean_int(value: object, field: str, low: int, high: int) -> int:
     if isinstance(value, bool):
         raise ValidationError(m.INVALID_NUMBER.format(field=field))
     text = str(value).strip()
-    if not _INT_RE.fullmatch(text):            # ASCII digits only: no '1_0', no '٣', no '+5'
+    if not _INT_RE.fullmatch(text):            # Solo acepta dígitos normales, sin decimales ni signos.
         raise ValidationError(m.INVALID_NUMBER.format(field=field))
     number = int(text)
     if not low <= number <= high:
@@ -101,29 +117,29 @@ def clean_email(value: object) -> str:
 def check_password_strength(password: object, min_length: int = config.PASSWORD_MIN) -> None:
     ok = (isinstance(password, str)
           and min_length <= len(password)
-          and len(password.encode("utf-8")) <= config.PASSWORD_MAX_BYTES
           and not any(unicodedata.category(c).startswith("C") for c in password)
+          and len(password.encode("utf-8")) <= config.PASSWORD_MAX_BYTES
           and re.search(r"[a-z]", password) is not None
           and re.search(r"[A-Z]", password) is not None
-          and re.search(r"\d", password) is not None)
+          and re.search(r"[0-9]", password) is not None)
     if not ok:
         raise ValidationError(m.PASSWORD_WEAK.format(
             min=min_length, max=config.PASSWORD_MAX_BYTES))
 
 
-# ---- object validators (names follow the class diagram) ------------------------
+# Validaciones antes de guardar.
 def validate_user(user: User) -> None:
-    clean_text(user.name, "nombre", config.NAME_MAX)
+    clean_person_name(user.name, "nombre", config.NAME_MAX)
     clean_email(user.email)
-    if user.role.value not in ("ADMIN", "CLIENT"):
+    if not isinstance(user.role, Role):
         raise ValidationError(m.INVALID_ROLE)
 
 
 def validate_registration(name: object, email: object, password: object,
                           min_password: int = config.PASSWORD_MIN) -> Tuple[str, str]:
-    """Check raw sign-up data. Returns the cleaned (name, email)."""
+    """Valida los datos del registro y devuelve nombre y correo limpios."""
     check_password_strength(password, min_password)
-    return clean_text(name, "nombre", config.NAME_MAX), clean_email(email)
+    return clean_person_name(name, "nombre", config.NAME_MAX), clean_email(email)
 
 
 def validate_destination(destination: Destination) -> None:
@@ -146,7 +162,7 @@ def validate_package(package: TourPackage, today: Optional[date] = None) -> None
         raise ValidationError(m.INVALID_DATE.format(field="fecha de inicio"))
     if not isinstance(package.end_date, date) or isinstance(package.end_date, datetime):
         raise ValidationError(m.INVALID_DATE.format(field="fecha de fin"))
-    if package.end_date <= package.start_date:                 # BPMN P2: end > start
+    if package.end_date <= package.start_date:
         raise ValidationError(m.DATE_ORDER)
     if package.start_date <= today:
         raise ValidationError(m.DATE_NOT_FUTURE)
@@ -154,7 +170,14 @@ def validate_package(package: TourPackage, today: Optional[date] = None) -> None
         raise ValidationError(m.DATE_TOO_FAR.format(days=config.MAX_DAYS_AHEAD))
     if package.trip_days > config.MAX_TRIP_DAYS:
         raise ValidationError(m.TRIP_TOO_LONG.format(days=config.MAX_TRIP_DAYS))
-    clean_int(package.total_slots, "cupos", 1, config.MAX_SLOTS_PER_PACKAGE)
+    if isinstance(package.total_slots, bool) or not isinstance(package.total_slots, int):
+        raise ValidationError(m.INVALID_NUMBER.format(field="cupos"))
+    if not 1 <= package.total_slots <= config.MAX_SLOTS_PER_PACKAGE:
+        raise ValidationError(m.OUT_OF_RANGE.format(
+            field="cupos", min=1, max=config.MAX_SLOTS_PER_PACKAGE))
+    if not isinstance(package.stops, list) or any(
+            not isinstance(stop, PackageDestination) for stop in package.stops):
+        raise ValidationError(m.INVALID_STOPS)
     if (isinstance(package.available_slots, bool)
             or not isinstance(package.available_slots, int)
             or not 0 <= package.available_slots <= package.total_slots):
@@ -166,8 +189,8 @@ def validate_package(package: TourPackage, today: Optional[date] = None) -> None
     if len(package.stops) > config.MAX_DESTINATIONS_PER_PACKAGE:
         raise ValidationError(m.TOO_MANY_DESTINATIONS.format(
             max=config.MAX_DESTINATIONS_PER_PACKAGE))
-    ids = [clean_int(s.destination_id, "destino", 1, config.MAX_ID)
-           for s in package.stops]
+    ids = [clean_int(stop.destination_id, "destino", 1, config.MAX_ID)
+           for stop in package.stops]
     if len(ids) != len(set(ids)):
         raise ValidationError(m.DUPLICATE_DESTINATION_IN_PACKAGE)
     orders = [clean_int(s.stop_order, "orden del destino", 1,
@@ -177,14 +200,20 @@ def validate_package(package: TourPackage, today: Optional[date] = None) -> None
     stay_days = [clean_int(stop.stay_days, "días de estadía", 1, config.MAX_STAY_DAYS)
                  for stop in package.stops]
     stays = sum(stay_days)
-    if stays > package.trip_days:                              # the stops must fit in the dates
+    if stays > package.trip_days:
         raise ValidationError(m.STAYS_EXCEED_TRIP.format(stays=stays, trip=package.trip_days))
-    clean_money(package.total_price, "precio por persona",
-                Decimal("0.01"), Decimal(config.MAX_PACKAGE_PRICE))
+    stop_costs = [clean_money(stop.associated_cost, "costo de destino",
+                              Decimal("0.00"), Decimal(config.MAX_PACKAGE_PRICE))
+                  for stop in package.stops]
+    expected_price = sum(stop_costs, Decimal("0.00"))
+    actual_price = clean_money(package.total_price, "precio por persona",
+                               Decimal("0.01"), Decimal(config.MAX_PACKAGE_PRICE))
+    if actual_price != expected_price:
+        raise ValidationError(m.PACKAGE_PRICE_MISMATCH)
 
 
 def validate_stops_input(stops: Iterable[Tuple[Raw, Raw]]) -> List[Tuple[int, int]]:
-    """Check the raw (destination_id, days) pairs before touching the DB."""
+    """Revisa los pares (id de destino, días) antes de consultar la base."""
     try:
         raw_stops = list(stops)
     except TypeError:
@@ -208,7 +237,12 @@ def validate_stops_input(stops: Iterable[Tuple[Raw, Raw]]) -> List[Tuple[int, in
 
 
 def validate_booking(booking: Booking) -> None:
+    clean_int(booking.user_id, "usuario", 1, config.MAX_ID)
+    clean_int(booking.package_id, "paquete", 1, config.MAX_ID)
     clean_int(booking.people_count, "personas", 1, config.MAX_PEOPLE_PER_BOOKING)
-    if not Decimal("0.01") <= booking.total_price <= config.MAX_BOOKING_TOTAL:
-        raise ValidationError(m.OUT_OF_RANGE.format(
-            field="total", min="0.01", max=config.MAX_BOOKING_TOTAL))
+    if not isinstance(booking.booking_date, datetime):
+        raise ValidationError(m.INVALID_DATE.format(field="fecha de reserva"))
+    clean_money(booking.total_price, "total de reserva",
+                Decimal("0.01"), Decimal(config.MAX_BOOKING_TOTAL))
+    if not isinstance(booking.status, BookingStatus):
+        raise ValidationError(m.BOOKING_STATUS_INVALID)

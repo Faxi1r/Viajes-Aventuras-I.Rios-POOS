@@ -1,11 +1,9 @@
-"""All text shown to the user (Spanish, as the course convention says).
+"""Textos que ve el usuario. Se muestran en español."""
 
-Code, names and comments stay in English. Only this file and the menu
-texts hold Spanish. Use `.format(...)` for the {placeholders}.
-"""
-
-# --- validation --------------------------------------------------------------
+# Validaciones
 REQUIRED = "El campo '{field}' es obligatorio."
+INVALID_PERSON_NAME = "El campo '{field}' solo admite letras, espacios, guiones y apóstrofes."
+CONFIRM_ANSWER = "Responde 's' para confirmar o 'n' para cancelar."
 TOO_LONG = "El campo '{field}' no puede superar {max} caracteres."
 OUT_OF_RANGE = "El campo '{field}' debe estar entre {min} y {max}."
 INVALID_NUMBER = "El campo '{field}' debe ser un número entero válido."
@@ -23,6 +21,8 @@ DUPLICATE_DESTINATION_IN_PACKAGE = "Un destino no puede repetirse en el mismo pa
 NEED_MIN_DESTINATIONS = "El paquete debe combinar al menos {min} destinos."
 TOO_MANY_DESTINATIONS = "Un paquete admite como máximo {max} destinos."
 INVALID_ROLE = "Rol no permitido."
+BOOKING_STATUS_INVALID = "El estado de la reserva no es válido."
+PACKAGE_PRICE_MISMATCH = "El precio del paquete no coincide con el costo de su itinerario."
 STAYS_EXCEED_TRIP = "La suma de días de estadía ({stays}) supera la duración del viaje ({trip})."
 DATE_TOO_FAR = "La fecha de inicio no puede superar los {days} días desde hoy."
 TRIP_TOO_LONG = "El viaje no puede durar más de {days} días."
@@ -30,14 +30,15 @@ PRICE_TOO_HIGH = "El precio por persona supera el máximo permitido ({max})."
 PASSWORD_MISMATCH = "Las contraseñas no coinciden."
 TOO_MANY_RETRIES = "Demasiados intentos. Acción cancelada."
 
-# --- security ----------------------------------------------------------------
+# Acceso y seguridad
 LOGIN_REQUIRED = "Debes iniciar sesión para continuar."
+SESSION_EXPIRED = "La sesión expiró por inactividad. Inicia sesión nuevamente."
 ACCESS_DENIED = "Acceso denegado: tu rol no permite esta acción."
 BAD_CREDENTIALS = "Correo o contraseña incorrectos."
 ACCOUNT_LOCKED = "Cuenta bloqueada por demasiados intentos fallidos."
 USER_NOT_FOUND = "No existe un usuario con ese correo."
 
-# --- destinations / packages / bookings ---------------------------------------
+# Destinos, paquetes y reservas
 DESTINATION_NOT_FOUND = "El destino no existe."
 DESTINATION_NOT_AVAILABLE = "El destino '{name}' no está disponible."
 DESTINATION_NAME_TAKEN = "Ya existe un destino con ese nombre. Utiliza otro nombre."
@@ -72,12 +73,21 @@ BOOKINGS_EMPTY = "No hay reservas registradas."
 EMAIL_TAKEN = "Ya existe una cuenta con ese correo. Ingresa otro."
 PACKAGE_ALREADY_STARTED = "El paquete ya comenzó y no admite reservas."
 NOT_ENOUGH_SLOTS = "No hay cupos suficientes. Cupos disponibles: {available}."
-BOOKING_SAVED = "Reserva {id} confirmada. Total: {total}."
+BOOKING_SAVED = "Reserva {id} confirmada. Total de la reserva: {total}."
+BOOKING_NOT_FOUND = "La reserva no existe."
+BOOKING_NOT_OWNED = "No tienes permiso para modificar esta reserva."
+BOOKING_NOT_CONFIRMED = "La reserva ya fue cancelada o no está confirmada."
+BOOKING_CANCEL_DEPARTED = "No se puede cancelar una reserva después de iniciado el viaje."
+BOOKING_CANCELLED = "Reserva {id} cancelada. Se {verb} {people} {cupos} al paquete."
+BOOKING_CANCELLED_ADMIN = "Reserva {id} cancelada por administración. Se {verb} {people} {cupos}."
+BOOKING_NO_ACTIVE_TO_CANCEL = "No tienes reservas confirmadas que se puedan cancelar."
+BOOKING_NO_ADMIN_TO_CANCEL = "No hay reservas confirmadas disponibles para cancelar."
+BOOKING_CUPOS_INCONSISTENT = "No fue posible devolver los cupos. La operación se revirtió; revisa la base de datos."
 ACCOUNT_CREATED = "Cuenta creada y sesión iniciada para {name}."
 WELCOME = "Bienvenido/a, {name}."
 LOGGED_OUT = "Sesión cerrada."
 
-# --- generic -----------------------------------------------------------------
+# Mensajes generales
 DB_ERROR = "Ocurrió un problema con la base de datos. Intenta de nuevo."
 UNEXPECTED_ERROR = "Ocurrió un error inesperado. Revisa el archivo de log."
 INVALID_OPTION = "Opción no válida."
@@ -89,7 +99,7 @@ SCHEMA_OUTDATED = ("La base de datos no tiene el esquema esperado (faltan tablas
                    "Activa DB_AUTO_CREATE=true o ejecuta el script de sql/. En desarrollo también "
                    "puedes borrar el archivo de datos (ver docs/03_database.md).")
 
-# --- configuration -----------------------------------------------------------
+# Configuración
 CONFIG_ENGINE = "DB_ENGINE debe ser 'sqlite' o 'mysql'."
 CONFIG_PORT = "MYSQL_PORT debe ser un número entre 1 y 65535."
 CONFIG_LOG_LEVEL = "LOG_LEVEL debe ser DEBUG, INFO, WARNING o ERROR."

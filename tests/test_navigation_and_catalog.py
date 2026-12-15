@@ -1,4 +1,5 @@
-"""Push 2 regression tests: package status, menus, forms and demo seed."""
+"""Pruebas de navegación, catálogo y estados de paquetes."""
+
 import io
 import sqlite3
 import sys
@@ -95,7 +96,7 @@ class PackageStatusTests(Push2Base):
         self.services.auth.logout()
         self.services.auth.register_user("Ana", "ana@mail.com", CLIENT_PASSWORD)
         self.services.auth.login("ana@mail.com", CLIENT_PASSWORD)
-        self.services.bookings.make_booking(package.package_id, 1)
+        self.services.bookings.make_booking(package.package_id, 1, ['Ana'])
 
         self.services.auth.logout()
         self.services.auth.login("admin@viajes.cl", ADMIN_PASSWORD)
@@ -114,7 +115,7 @@ class PackageStatusTests(Push2Base):
         self.services.auth.register_user("Ana", "ana@mail.com", CLIENT_PASSWORD)
         self.services.auth.login("ana@mail.com", CLIENT_PASSWORD)
         with self.assertRaises(BusinessRuleError):
-            self.services.bookings.make_booking(package.package_id, 1)
+            self.services.bookings.make_booking(package.package_id, 1, ['Ana'])
 
     def test_client_cannot_access_admin_package_or_booking_lists(self):
         self.make_package()
@@ -131,7 +132,7 @@ class PackageStatusTests(Push2Base):
         self.services.auth.logout()
         self.services.auth.register_user("Ana", "ana@mail.com", CLIENT_PASSWORD)
         self.services.auth.login("ana@mail.com", CLIENT_PASSWORD)
-        self.services.bookings.make_booking(package.package_id, 2)
+        self.services.bookings.make_booking(package.package_id, 2, ['Ana', 'Ana'])
         self.services.auth.logout()
         self.services.auth.login("admin@viajes.cl", ADMIN_PASSWORD)
         rows = self.services.bookings.list_all()
@@ -241,7 +242,7 @@ class TerminalFlowTests(Push2Base):
         self.services.auth.register_user("Ana", "ana@mail.com", CLIENT_PASSWORD)
         self.services.auth.login("ana@mail.com", CLIENT_PASSWORD)
 
-        output = self.run_app(["1", str(package.package_id), "s", "2", "s", "0", "0"])
+        output = self.run_app(["1", str(package.package_id), "s", "2", "Ana", "Pedro", "s", "0", "0"])
 
         self.assertNotIn("inicia sesión o crea una cuenta", output.lower())
         self.assertIn("Reserva", output)
@@ -259,7 +260,7 @@ class TerminalFlowTests(Push2Base):
             "1", str(package.package_id),  # explore and select package
             "1",                           # login from access prompt
             "ana@mail.com",
-            "s", "1", "s",               # confirm booking, people, confirm payment
+            "s", "1", "Ana", "s",        # confirm booking, people, confirm payment
             "0", "0",                     # logout, exit
         ], secrets=[CLIENT_PASSWORD])
 
@@ -291,7 +292,7 @@ class TerminalFlowTests(Push2Base):
             "1", str(package.package_id),  # explore and select package
             "2",                           # create account from access prompt
             "Ana", "ana@mail.com",
-            "s", "1", "s",               # confirm booking, people, confirm payment
+            "s", "1", "Ana", "s",        # confirm booking, people, confirm payment
             "0", "0",                     # logout, exit
         ], secrets=[CLIENT_PASSWORD, CLIENT_PASSWORD])
 

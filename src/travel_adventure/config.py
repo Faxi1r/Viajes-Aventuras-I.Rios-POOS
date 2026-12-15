@@ -1,8 +1,4 @@
-"""Settings and limits.
-
-Settings come from environment variables or from a ".env" file.
-Limits are plain constants so every layer uses the same numbers.
-"""
+"""Configuración y límites que usa todo el sistema."""
 import os
 import re
 from dataclasses import dataclass, field
@@ -14,31 +10,31 @@ from .exceptions import ConfigError
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-# ---- Limits (one place, easy to review) -------------------------------------
-MAX_FAILED_ATTEMPTS = 3        # BPMN P3: "attempts < 3?" -> lock at 3 failures
-NAME_MAX = 120                 # users.name / destinations.name / tour_packages.name
-EMAIL_MAX = 150                # users.email
-LOCATION_MAX = 150             # destinations.location
-DESCRIPTION_MAX = 1000         # TEXT columns: capped by the app, not by the DB
+# Límites del sistema. Se cambian aquí para mantenerlos iguales en todas las capas.
+MAX_FAILED_ATTEMPTS = 3        # Bloqueo después de tres intentos seguidos.
+SESSION_TIMEOUT_MINUTES = 30   # Cierra la sesión si no hay actividad durante este tiempo.
+NAME_MAX = 120                 # Límite de nombres en la base de datos.
+EMAIL_MAX = 150                # Correo.
+LOCATION_MAX = 150             # Ubicación.
+DESCRIPTION_MAX = 1000         # Descripción.
 PASSWORD_MIN = 8
-PASSWORD_MIN_ADMIN = 12        # admins hold more power -> longer password
-PASSWORD_MAX_BYTES = 72        # bcrypt ignores everything after 72 bytes
+PASSWORD_MIN_ADMIN = 12        # La cuenta administradora exige una clave más larga.
+PASSWORD_MAX_BYTES = 72        # bcrypt no acepta más de 72 bytes.
 MAX_PEOPLE_PER_BOOKING = 10
 MAX_SLOTS_PER_PACKAGE = 500
-MIN_DESTINATIONS_PER_PACKAGE = 2   # week-1/2 slides: "al menos dos destinos"
+MIN_DESTINATIONS_PER_PACKAGE = 2   # Cada paquete lleva al menos dos destinos.
 MAX_DESTINATIONS_PER_PACKAGE = 20
 MAX_STAY_DAYS = 60
-MAX_TRIP_DAYS = 365            # one package cannot last more than a year
-MAX_DAYS_AHEAD = 365 * 3       # a package cannot start more than 3 years from today
-MAX_DAILY_COST = 1_000_000     # fits DECIMAL(10,2)
-# Price PER PERSON. Chosen so that price * MAX_PEOPLE_PER_BOOKING still fits
-# bookings.total_price DECIMAL(12,2) (max 9,999,999,999.99).
+MAX_TRIP_DAYS = 365            # Duración máxima de un viaje.
+MAX_DAYS_AHEAD = 365 * 3       # No se permiten salidas demasiado lejanas.
+MAX_DAILY_COST = 1_000_000     # Este valor cabe en DECIMAL(10,2).
+# Precio por persona. El total de hasta 10 pasajeros debe caber en DECIMAL(12,2).
 MAX_PACKAGE_PRICE = 999_999_999
 MAX_BOOKING_TOTAL = MAX_PACKAGE_PRICE * MAX_PEOPLE_PER_BOOKING
-MAX_ID = 2**31 - 1             # INT in MySQL / realistic ceiling for SQLite ids
+MAX_ID = 2**31 - 1             # Límite usado para IDs.
 
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
-# Values copied from .env.example or typical defaults: never a real credential.
+# Valores de ejemplo; no son credenciales reales.
 PLACEHOLDER_PASSWORDS = frozenset({"change_me", "changeme", "password", "secret", "your_password",
                                    "contrasena", "contraseña"})
 _TRUE, _FALSE = frozenset({"true", "1", "yes", "si", "sí"}), frozenset({"false", "0", "no"})
@@ -47,8 +43,7 @@ _INLINE_COMMENT_RE = re.compile(r"\s+#")
 
 
 def _parse_env_line(line: str) -> Optional[Tuple[str, str]]:
-    """'KEY=value  # note' -> ('KEY', 'value'). A '#' glued to the value is kept
-    (passwords may contain it). Quoted values are read up to the closing quote."""
+    """Separa una línea del .env en nombre y valor."""
     line = line.strip()
     if not line or line.startswith("#"):
         return None
@@ -66,7 +61,7 @@ def _parse_env_line(line: str) -> Optional[Tuple[str, str]]:
 
 
 def _load_env_file(path: Path) -> None:
-    """Tiny .env reader (KEY=VALUE). Real environment variables win."""
+    """Lee el .env sin reemplazar variables ya definidas."""
     if not path.is_file():
         return
     try:
@@ -86,15 +81,15 @@ class Settings:
     mysql_host: str
     mysql_port: int
     mysql_user: str
-    mysql_password: str = field(repr=False)     # repr=False: never printed or logged by accident
+    mysql_password: str = field(repr=False)     # Evita que se muestre al imprimir la configuración.
     mysql_database: str
     log_file: Path
     log_level: str = "INFO"
-    auto_create_schema: bool = True     # False: the DB user only needs SELECT/INSERT/UPDATE/DELETE
+    auto_create_schema: bool = True     # Si es False, el esquema se prepara por separado.
 
 
 def _read_bool(env: Dict[str, str], name: str, default: bool) -> bool:
-    """Strict true/false. A typo ('flase') must not silently mean the default."""
+    """Lee un valor sí/no. Si está mal escrito, avisa en vez de asumir."""
     value = env.get(name)
     if value is None or not value.strip():
         return default
@@ -107,17 +102,17 @@ def _read_bool(env: Dict[str, str], name: str, default: bool) -> bool:
 
 
 def startup_warnings(settings: Settings) -> List[str]:
-    """Non-fatal problems with the setup. main.py prints them; they are also logged."""
+    """Revisa avisos de configuración que no impiden iniciar."""
     found: List[str] = []
     if settings.db_engine == "mysql" and settings.mysql_user.lower() == "root":
         found.append(m.WARN_MYSQL_ROOT)
     env_file = PROJECT_ROOT / ".env"
     if os.name == "posix" and env_file.is_file():
         try:
-            if env_file.stat().st_mode & 0o077:            # group/others can read or write
+            if env_file.stat().st_mode & 0o077:            # El archivo puede ser visible para otros usuarios.
                 found.append(m.WARN_ENV_PERMISSIONS)
         except OSError:
-            pass                                           # cannot stat: nothing useful to say
+            pass                                           # No se pudo revisar el permiso.
     return found
 
 

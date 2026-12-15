@@ -1,1 +1,1 @@
-"""Database connection and repository access."""
+"""Conexión y acceso a la base de datos."""
